@@ -88,7 +88,7 @@ const getRemainingTimeStr = (remainingSeconds: number | null | undefined) => {
 
 export default function ListScreen() {
   const { colors, styles } = useTheme();
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
   const [printingGroup, setPrintingGroup] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<any[]>([]);
@@ -394,9 +394,17 @@ export default function ListScreen() {
       totalAvailable += batch.unusedCount;
       totalActive += batch.activeCount;
       totalExpired += (batch.expiredCount ?? 0);
-    });
     return { totalGenerated, totalAvailable, totalActive, totalExpired };
   }, [cloudBatches]);
+
+  if (isLoading && cloudBatches.length === 0) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={{ color: colors.textMuted, marginTop: 12, fontSize: 14 }}>Loading voucher batches...</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -1132,6 +1140,29 @@ export default function ListScreen() {
           }}>
             <ActivityIndicator size="large" color={colors.primary} />
             <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '600' }}>Loading batch details...</Text>
+          </View>
+        </View>
+      )}
+
+      {isDeleting && (
+        <View style={{
+          ...StyleSheet.absoluteFillObject,
+          backgroundColor: 'rgba(0,0,0,0.6)',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 9999
+        }}>
+          <View style={{
+            backgroundColor: colors.cardBg,
+            padding: 24,
+            borderRadius: 16,
+            borderWidth: 1.5,
+            borderColor: colors.glassBorder,
+            alignItems: 'center',
+            gap: 12
+          }}>
+            <ActivityIndicator size="large" color="#ef4444" />
+            <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '600' }}>Deleting vouchers...</Text>
           </View>
         </View>
       )}
