@@ -13,15 +13,11 @@ import {
 import { useTheme } from '../ThemeContext';
 import { Ionicons } from '@expo/vector-icons';
 import { 
-  fetchActiveSessionsAPI, 
-  fetchHostsAPI, 
   removeActiveSessionAPI, 
-  fetchVouchersAPI, 
-  fetchLeasesAPI, 
-  fetchSchedulersAPI, 
   formatUptimeAPI, 
-  fetchSystemClockAPI 
+  fetchNetworkClientsAPI
 } from '../api';
+import { loadConfig } from '../store';
 
 export default function UsersScreen() {
   const { colors, styles } = useTheme();
@@ -70,57 +66,27 @@ export default function UsersScreen() {
   const loadData = useCallback(async (isRefresh = false) => {
     if (!isRefresh) setLoading(true);
     try {
-      const [activeRaw, hostsRaw, usersRaw, leasesRaw, schedsRaw] = await Promise.all([
-        fetchActiveSessionsAPI().catch(() => []),
-        fetchHostsAPI().catch(() => []),
-        fetchVouchersAPI().catch(() => []),
-        fetchLeasesAPI().catch(() => []),
-        fetchSchedulersAPI().catch(() => [])
-      ]);
+      const config = await loadConfig();
+      if (!config) throw new Error("Router not configured.");
 
-      const active = Array.isArray(activeRaw) ? activeRaw : [];
-      const hosts = Array.isArray(hostsRaw) ? hostsRaw : [];
-      const users = Array.isArray(usersRaw) ? usersRaw : [];
-      const leases = Array.isArray(leasesRaw) ? leasesRaw : [];
-
-      const systemUsers = ['admin', 'default', 'default-trial'];
-
-      // Map host entries to unified client objects
-      const hostClients = hosts.map((h: any) => {
-        const hostMac = (h['mac-address'] || '').toLowerCase();
-        
-        // Match active session by MAC or IP
-        const session = active.find((s: any) => 
-          (s['mac-address'] || '').toLowerCase() === hostMac || 
-          s.address === h.address
-        );
-
-        const isOnline = !!session;
-        const userName = session?.user || h.comment || '';
-        const userObj = userName ? users.find((u: any) => u.name === userName) : null;
-        const lease = leases.find((l: any) => (l['mac-address'] || '').toLowerCase() === hostMac);
-
-        let deviceName = lease?.['host-name'] || h['host-name'] || '';
-        if (!deviceName) {
-          deviceName = isOnline ? (session?.user || 'Active Client') : 'Offline Client';
-        }
-
-        return {
-          id: h['.id'] || hostMac || h.address,
-          name: deviceName,
-          ip: h.address || session?.address || 'N/A',
-          mac: hostMac,
-          isOnline,
-          usage: session ? formatBytes(session['bytes-out']) : '—',
-          session: session ? formatUptimeAPI(session.uptime) : '—',
-          rawSession: session,
-          profile: userObj?.profile || session?.profile || 'default'
-        };
-      });
+      const clientsRaw = await fetchNetworkClientsAPI().catch(() => []);
+      const clients = Array.isArray(clientsRaw) ? clientsRaw : [];
+      
+      const unifiedClients = clients.map((item: any) => ({
+        id: item.id,
+        name: item.name,
+        ip: item.ipAddress || 'N/A',
+        mac: item.macAddress,
+        isOnline: item.isOnline,
+        usage: item.isOnline ? formatBytes(item.bytesOut) : '—',
+        session: item.isOnline ? formatUptimeAPI(item.uptime) : '—',
+        rawSession: item.sessionId ? { '.id': item.sessionId } : null,
+        profile: item.profile || 'default'
+      }));
 
       // Filter duplicate IPs
       const seen = new Set<string>();
-      const unifiedClients = hostClients.filter(c => {
+      const filteredClients = unifiedClients.filter(c => {
         if (!c.ip || c.ip === 'N/A') return true;
         if (seen.has(c.ip)) return false;
         seen.add(c.ip);
@@ -128,13 +94,13 @@ export default function UsersScreen() {
       });
 
       // Sort: Online first, then alphabetically
-      unifiedClients.sort((a, b) => {
+      filteredClients.sort((a, b) => {
         if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
         return a.name.localeCompare(b.name);
       });
 
-      setData(unifiedClients);
-      setOnlineCount(unifiedClients.filter(c => c.isOnline).length);
+      setData(filteredClients);
+      setOnlineCount(filteredClients.filter(c => c.isOnline).length);
     } catch (error) {
       console.error("Error loading users data:", error);
     } finally {
@@ -229,23 +195,37 @@ export default function UsersScreen() {
 
         {/* Client Name & IP */}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text 
-            style={{ 
-              fontSize: 13, 
-              fontWeight: '600', 
-              color: colors.foreground 
-            }} 
+          <Text
+            style={{
+              fontSize: 13,
+              fontWeight: '600',
+              color: colors.foreground
+            }}
             numberOfLines={1}
           >
             {item.name}
           </Text>
-          <Text 
-            style={{ 
-              fontFamily: 'monospace', 
-              fontSize: 10, 
-              color: colors.textMuted, 
-              marginTop: 1 
-            }} 
+          {item.voucherCode ? (
+            <Text
+              style={{
+                fontFamily: 'monospace',
+                fontSize: 10,
+                color: colors.primary,
+                marginTop: 1,
+                fontWeight: '700'
+              }}
+              numberOfLines={1}
+            >
+              {item.voucherCode}
+            </Text>
+          ) : null}
+          <Text
+            style={{
+              fontFamily: 'monospace',
+              fontSize: 10,
+              color: colors.textMuted,
+              marginTop: 1
+            }}
             numberOfLines={1}
           >
             {item.ip}

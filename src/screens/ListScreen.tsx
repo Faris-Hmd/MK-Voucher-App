@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, Alert, TextInput, StyleSheet } from 'react-native';
 import { useTheme } from '../ThemeContext';
-import { fetchVouchersAPI, deleteVouchersAPI, fetchActiveSessionsAPI, fetchSchedulersAPI, formatUptimeAPI, fetchSystemClockAPI, fetchProfilesAPI } from '../api';
+import { deleteVouchersAPI, fetchProfilesAPI, fetchVoucherBatchesAPI, fetchVoucherBatchDetailAPI } from '../api';
 import * as Print from 'expo-print';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -10,10 +10,6 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 
 
-const getNormalizedComment = (comment: string | null | undefined): string => {
-  const raw = comment || 'Old / Unknown';
-  return raw.split(' | EXP:')[0];
-};
 
 const formatBatchTime = (comment: string | null | undefined): string => {
   if (!comment) return 'Legacy Vouchers';
@@ -40,98 +36,71 @@ const getGBString = (limitBytesStr: any): string => {
   return `${parseFloat(gb.toFixed(1))} GB`;
 };
 
+const formatBytes = (bytes: string | number | null | undefined): string => {
+  if (bytes === undefined || bytes === null) return '';
+  const b = typeof bytes === 'string' ? parseInt(bytes, 10) : bytes;
+  if (isNaN(b) || b <= 0) return '0 MB';
+  if (b >= 1024 * 1024 * 1024) {
+    return (b / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+  }
+  return Math.floor(b / (1024 * 1024)) + ' MB';
+};
+
+const getVoucherName = (u: any): string => {
+  if (typeof u === 'string') return u;
+  return u?.name || '';
+};
+
+
+
+const getBatchLimitBytes = (profileName: string, profiles: any[]): number => {
+  const profObj = profiles.find((p: any) => p.name === profileName);
+  if (profObj && profObj.comment) {
+    const parts = profObj.comment.split('|');
+    const limitPart = parts.find((pt: string) => pt.startsWith('LIMIT:'));
+    if (limitPart) {
+      const mb = parseInt(limitPart.split(':')[1]);
+      if (!isNaN(mb) && mb > 0) return mb * 1024 * 1024;
+    }
+  }
+  return 0;
+};
+
+const getRemainingTimeStr = (remainingSeconds: number | null | undefined) => {
+  if (remainingSeconds === undefined || remainingSeconds === null) return '';
+  if (remainingSeconds <= 0) return 'Expired';
+  
+  const totalMinutes = Math.floor(remainingSeconds / 60);
+  const totalHours = Math.floor(totalMinutes / 60);
+  const totalDays = Math.floor(totalHours / 24);
+  
+  const remainingHours = totalHours % 24;
+  const remainingMinutes = totalMinutes % 60;
+  
+  if (totalDays > 0) {
+    return `${totalDays}d ${remainingHours}h remain`;
+  }
+  if (totalHours > 0) {
+    return `${totalHours}h ${remainingMinutes}m remain`;
+  }
+  return `${totalMinutes}m remain`;
+};
+
 export default function ListScreen() {
   const { colors, styles } = useTheme();
-  const [vouchers, setVouchers] = useState<any[]>([]);
-  const [rawData, setRawData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [printingGroup, setPrintingGroup] = useState<string | null>(null);
   const [profiles, setProfiles] = useState<any[]>([]);
   const [errorMsg, setErrorMsg] = useState('');
-  const [activeSessions, setActiveSessions] = useState<any[]>([]);
-  const [schedulers, setSchedulers] = useState<any[]>([]);
   const [selectedBatch, setSelectedBatch] = useState<any | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [routerTimeOffset, setRouterTimeOffset] = useState<number>(0);
+  const [cloudBatches, setCloudBatches] = useState<any[]>([]);
+  const [filterStatus, setFilterStatus] = useState<'all' | 'online' | 'offline' | 'expired'>('all');
+  const [loadingBatchDetails, setLoadingBatchDetails] = useState(false);
 
-  const parseRouterTimeOffset = (clock: any): number => {
-    if (!clock || !clock.date || !clock.time) return 0;
-    try {
-      let year = new Date().getFullYear();
-      let month = new Date().getMonth();
-      let day = new Date().getDate();
-      
-      const parts = clock.date.split(/[\/\-]/);
-      if (parts.length === 3) {
-        if (parts[0].length === 4) {
-          year = parseInt(parts[0], 10);
-          month = parseInt(parts[1], 10) - 1;
-          day = parseInt(parts[2], 10);
-        } else {
-          const months: Record<string, number> = {
-            jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-            jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
-          };
-          let monthIdx = -1, yearIdx = -1, dayIdx = -1;
-          parts.forEach((p: string, idx: number) => {
-            const clean = p.toLowerCase().substring(0, 3);
-            if (months[clean] !== undefined) monthIdx = idx;
-            else if (p.length === 4) yearIdx = idx;
-            else dayIdx = idx;
-          });
-          if (monthIdx !== -1) month = months[parts[monthIdx].toLowerCase().substring(0, 3)];
-          if (yearIdx !== -1) year = parseInt(parts[yearIdx], 10);
-          if (dayIdx !== -1) day = parseInt(parts[dayIdx], 10);
-        }
-      }
-      
-      let hours = 0, minutes = 0, seconds = 0;
-      const timeParts = clock.time.split(':');
-      if (timeParts.length >= 2) {
-        hours = parseInt(timeParts[0], 10);
-        minutes = parseInt(timeParts[1], 10);
-        if (timeParts.length >= 3) seconds = Math.floor(parseFloat(timeParts[2]));
-      }
-      
-      const routerDate = new Date(year, month, day, hours, minutes, seconds);
-      const phoneDate = new Date();
-      return routerDate.getTime() - phoneDate.getTime();
-    } catch (e) {
-      console.error("Error parsing router clock", e);
-      return 0;
-    }
-  };
 
-  const getRemainingTime = (session: any, user: any, killSched?: any) => {
-    let finalDateStr = '';
-    if (killSched && killSched['start-date'] && killSched['start-time']) {
-      finalDateStr = `${killSched['start-date']}T${killSched['start-time']}`;
-    } 
-    if (!finalDateStr) {
-      const comment = user?.comment || session?.comment || '';
-      const expMatch = comment.match(/EXP:(\d{4}-\d{2}-\d{2})\s(\d{2}:\d{2}:\d{2})/);
-      if (expMatch) {
-        finalDateStr = `${expMatch[1]}T${expMatch[2]}`;
-      }
-    }
-    if (finalDateStr) {
-      try {
-        const expDate = new Date(finalDateStr);
-        const now = new Date(Date.now() + routerTimeOffset);
-        const diffMs = expDate.getTime() - now.getTime();
-        if (diffMs <= 0) return 'Expired';
-        const diffSecs = Math.floor(diffMs / 1000);
-        const days = Math.floor(diffSecs / 86400);
-        const hours = Math.floor((diffSecs % 86400) / 3600);
-        const mins = Math.floor((diffSecs % 3600) / 60);
-        let res = '';
-        if (days > 0) res += `${days}d `;
-        if (hours > 0 || days > 0) res += `${hours}h `;
-        res += `${mins}m`;
-        return res;
-      } catch (e) {}
-    }
+  const getRemainingTime = (session: any) => {
     if (session && session['session-time-left'] && session['session-time-left'] !== 'Unlimited') {
       return session['session-time-left'];
     }
@@ -142,46 +111,17 @@ export default function ListScreen() {
     setIsLoading(true);
     setErrorMsg('');
     try {
-      const [data, activeRaw, schedsRaw, clockRaw, profilesRaw] = await Promise.all([
-        fetchVouchersAPI(),
-        fetchActiveSessionsAPI().catch(() => []),
-        fetchSchedulersAPI().catch(() => []),
-        fetchSystemClockAPI().catch(() => null),
+      const config = await loadConfig();
+      if (!config) throw new Error("Router not configured.");
+
+      const [batchesRaw, profilesRaw] = await Promise.all([
+        fetchVoucherBatchesAPI().catch(() => []),
         fetchProfilesAPI().catch(() => [])
       ]);
-      setRawData(data);
-      if (clockRaw) {
-        setRouterTimeOffset(parseRouterTimeOffset(clockRaw));
-      }
+      setCloudBatches(batchesRaw || []);
       setProfiles(profilesRaw || []);
-      
-      const active = Array.isArray(activeRaw) ? activeRaw : [];
-      const scheds = Array.isArray(schedsRaw) ? schedsRaw : [];
-      setActiveSessions(active);
-      setSchedulers(scheds);
-      
-      const activeUserNames = new Set(active.map((s: any) => s.user));
-      
-      let usersArray = [];
-      if (Array.isArray(data)) {
-        usersArray = data;
-      } else if (data && typeof data === 'object') {
-        usersArray = [data]; // Handle single object case
-      } else {
-        throw new Error("Unexpected API response: " + JSON.stringify(data).substring(0, 100));
-      }
-
-      const filtered = usersArray.filter((u: any) => u.name !== 'admin' && u.name !== 'default' && u.name !== 'default-trial');
-      
-      // Attach "isCurrentlyOnline" property to each voucher
-      const enriched = filtered.map(u => ({
-        ...u,
-        isCurrentlyOnline: activeUserNames.has(u.name)
-      }));
-      
-      setVouchers(enriched);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to connect to router. Check your IP and credentials in Settings, and ensure your device is connected to the MikroTik network.');
+      setErrorMsg(err.message || 'Failed to connect to server.');
     } finally {
       setIsLoading(false);
     }
@@ -193,47 +133,71 @@ export default function ListScreen() {
     return () => clearInterval(interval);
   }, []);
 
-  const handleDeleteGroup = async (prof: string, users: any[]) => {
-    Alert.alert(
-      "Confirm Delete",
-      `Are you sure you want to delete all ${users.length} vouchers in profile ${prof}?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { 
-          text: "Delete", 
-          style: "destructive",
-          onPress: async () => {
-            setIsDeleting(true);
-            try {
-              const ids = users.map(u => u['.id']);
-              await deleteVouchersAPI(ids);
-              Alert.alert("Success", "Group Deleted!");
-              loadVouchers();
-            } catch(e) {
-              Alert.alert("Error", "Failed to delete group");
-            } finally {
-              setIsDeleting(false);
+  const handleDeleteGroup = async (prof: string, users?: any[], profileName?: string, comment?: string) => {
+    setIsDeleting(true);
+    try {
+      let targetUsers = users;
+      if (!targetUsers && profileName && comment) {
+        const detail = await fetchVoucherBatchDetailAPI(profileName, comment);
+        targetUsers = [
+          ...detail.unusedVouchers,
+          ...detail.activeVouchers,
+          ...(detail.expiredVouchers ?? [])
+        ];
+      }
+
+      if (!targetUsers || targetUsers.length === 0) {
+        Alert.alert("Notice", "No vouchers found in this batch to delete.");
+        setIsDeleting(false);
+        return;
+      }
+      setIsDeleting(false);
+
+      Alert.alert(
+        "Confirm Delete",
+        `Are you sure you want to delete all ${targetUsers.length} vouchers in profile ${prof}?`,
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Delete",
+            style: "destructive",
+            onPress: async () => {
+              setIsDeleting(true);
+              try {
+                const ids = targetUsers.map((u: any) => getVoucherName(u));
+                await deleteVouchersAPI(ids);
+                Alert.alert("Success", "Group Deleted!");
+                loadVouchers();
+              } catch (e) {
+                Alert.alert("Error", "Failed to delete group");
+              } finally {
+                setIsDeleting(false);
+              }
             }
           }
-        }
-      ]
-    );
+        ]
+      );
+    } catch (err: any) {
+      setIsDeleting(false);
+      Alert.alert("Error", "Failed to load batch vouchers for deletion: " + err.message);
+    }
   };
 
-  const handlePrintGroup = async (profName: string, batchTime: string, users: any[]) => {
-    const availableToPrint = users.filter((u: any) => {
-      const hasKillSched = schedulers.some((s: any) => s.name === `kill_${u.name}`);
-      return !hasKillSched;
-    });
-
-    if (availableToPrint.length === 0) {
-      Alert.alert("Notice", "There are no unused vouchers left in this batch to print.");
-      return;
-    }
-
+  const handlePrintGroup = async (profName: string, batchTime: string, users?: any[]) => {
     const groupKey = `${profName}-${batchTime}`;
     setPrintingGroup(groupKey);
     try {
+      let availableToPrint = users;
+      if (!availableToPrint) {
+        const detail = await fetchVoucherBatchDetailAPI(profName, batchTime);
+        availableToPrint = detail.unusedVouchers || [];
+      }
+
+      if (availableToPrint.length === 0) {
+        Alert.alert("Notice", "There are no unused vouchers left in this batch to print.");
+        setPrintingGroup(null);
+        return;
+      }
       const config = await loadConfig();
       const printWifiName = config?.wifiName || 'WI-FI ACCESS';
 
@@ -264,13 +228,16 @@ export default function ListScreen() {
       <p dir="auto">${displayName} &mdash; Page ${pageNum} of ${chunks.length} &mdash; Vouchers ${startNum}-${endNum}</p>
     </div>
     <div class="grid">
-      ${chunk.map(u => `
+      ${chunk.map(u => {
+          const uName = getVoucherName(u);
+          return `
       <div class="voucher">
         <div class="wifi-name" dir="auto">${printWifiName}</div>
         <div class="profile-name" dir="auto">${displayName}</div>
         <hr class="divider"/>
-        <div class="code">${u.name}</div>
-      </div>`).join('')}
+        <div class="code">${uName || ''}</div>
+      </div>`;
+        }).join('')}
     </div>
   </div>`;
       }).join('\n');
@@ -377,12 +344,12 @@ export default function ListScreen() {
 </html>`;
 
       // 2. Generate PDF
-      const { uri } = await Print.printToFileAsync({ 
+      const { uri } = await Print.printToFileAsync({
         html,
         width: 595,
         height: 842
       });
-      
+
       // 3. Move to a persistent "vouchers" folder on device
       if (!FileSystem.documentDirectory) {
         throw new Error("File system not available on this device. Cannot save PDF.");
@@ -398,7 +365,7 @@ export default function ListScreen() {
       const count = availableToPrint.length;
       const fileName = `${safeWifi}-${safeProf}-${count}.pdf`;
       const newUri = vouchersDir + fileName;
-      
+
       await FileSystem.moveAsync({
         from: uri,
         to: newUri
@@ -417,81 +384,68 @@ export default function ListScreen() {
     }
   };
 
-  const grouped = vouchers.reduce((acc: Record<string, Record<string, any[]>>, user: any) => {
-    const p = user.profile || 'unknown';
-    const c = getNormalizedComment(user.comment);
-    
-    if (!acc[p]) acc[p] = {};
-    if (!acc[p][c]) acc[p][c] = [];
-    acc[p][c].push(user);
-    return acc;
-  }, {} as Record<string, Record<string, any[]>>);
-
   const stats = React.useMemo(() => {
     let totalGenerated = 0;
     let totalAvailable = 0;
     let totalActive = 0;
-    
-    Object.values(grouped).forEach(batches => {
-      Object.entries(batches).forEach(([comment, users]) => {
-        const originalCountMatch = comment.match(/\|\s*(\d{4})$/);
-        const originalCount = originalCountMatch ? parseInt(originalCountMatch[1]) : users.length;
-        totalGenerated += originalCount;
-        
-        const availableInBatch = users.filter((u: any) => {
-          const hasKillSched = schedulers.some((s: any) => s.name === `kill_${u.name}`);
-          return !hasKillSched;
-        }).length;
-        
-        totalAvailable += availableInBatch;
-
-        const activeInBatch = users.filter((u: any) => {
-          return schedulers.some((s: any) => s.name === `kill_${u.name}`);
-        }).length;
-        totalActive += activeInBatch;
-      });
+    let totalExpired = 0;
+    cloudBatches.forEach((batch: any) => {
+      totalGenerated += batch.originalCount;
+      totalAvailable += batch.unusedCount;
+      totalActive += batch.activeCount;
+      totalExpired += (batch.expiredCount ?? 0);
     });
-    
-    return {
-      totalGenerated,
-      totalAvailable,
-      totalActive
-    };
-  }, [grouped, schedulers]);
+    return { totalGenerated, totalAvailable, totalActive, totalExpired };
+  }, [cloudBatches]);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       {selectedBatch ? (() => {
-        const freshUsers = vouchers.filter(
-          (u: any) => u.profile === selectedBatch.profile && getNormalizedComment(u.comment) === selectedBatch.comment
-        );
-        const originalCountMatch = selectedBatch.comment.match(/\|\s*(\d{4})$/);
-        const originalCount = originalCountMatch ? parseInt(originalCountMatch[1]) : freshUsers.length;
+        const freshUsers = selectedBatch.users;
+        const originalCount = selectedBatch.originalCount;
 
-        const availableVouchers = freshUsers.filter((u: any) => {
-          const hasKillSched = schedulers.some((s: any) => s.name === `kill_${u.name}`);
-          return !hasKillSched;
-        });
-
-        const inUseVouchers = freshUsers.filter((u: any) => {
-          const hasKillSched = schedulers.some((s: any) => s.name === `kill_${u.name}`);
-          return hasKillSched;
-        });
+        const availableVouchers = selectedBatch.unusedVouchers ?? [];
+        const inUseVouchers = selectedBatch.activeVouchers ?? [];
+        const expiredVouchers = selectedBatch.expiredVouchers ?? [];
 
         const remainingCount = availableVouchers.length;
 
-        const filteredInUse = inUseVouchers.filter((u: any) => 
-          u.name.toLowerCase().includes(searchQuery.toLowerCase())
+        const searchedUnused = availableVouchers.filter((u: any) =>
+          getVoucherName(u).toLowerCase().includes(searchQuery.toLowerCase())
         );
+        const searchedInUse = inUseVouchers.filter((u: any) =>
+          getVoucherName(u).toLowerCase().includes(searchQuery.toLowerCase())
+        );
+        const searchedExpired = expiredVouchers.filter((u: any) =>
+          getVoucherName(u).toLowerCase().includes(searchQuery.toLowerCase())
+        );
+
+        const displayedInUse = searchedInUse.filter((u: any) => {
+          if (filterStatus === 'online') return !!u.isOnline;
+          if (filterStatus === 'offline') return !u.isOnline;
+          if (filterStatus === 'expired') return false;
+          return true;
+        });
+
+        const displayedUnused = searchedUnused.filter((u: any) => {
+          if (filterStatus === 'all' || filterStatus === 'offline') return true;
+          return false;
+        });
+
+        const displayedExpired = searchedExpired.filter((u: any) => {
+          if (filterStatus === 'all' || filterStatus === 'expired') return true;
+          return false;
+        });
 
         return (
           <View style={{ flex: 1, padding: 20 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 15, gap: 10 }}>
-              <TouchableOpacity 
+              <TouchableOpacity
                 onPress={() => {
                   setSelectedBatch(null);
                   setSearchQuery('');
-                }} 
+                  setFilterStatus('all');
+                }}
                 style={{ padding: 6 }}
               >
                 <Ionicons name="arrow-back" size={20} color={colors.primary} />
@@ -505,7 +459,7 @@ export default function ListScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView 
+            <ScrollView
               showsVerticalScrollIndicator={false}
             >
               {/* Card Info */}
@@ -579,8 +533,7 @@ export default function ListScreen() {
                     </View>
                   </View>
                   {(() => {
-                    const firstUser = freshUsers[0];
-                    const limitBytes = firstUser?.['limit-bytes-total'] ? parseInt(firstUser['limit-bytes-total']) : 0;
+                    const limitBytes = getBatchLimitBytes(selectedBatch.profile, profiles);
                     if (limitBytes <= 0) return null;
                     return (
                       <View style={{ alignItems: 'flex-end' }}>
@@ -598,19 +551,19 @@ export default function ListScreen() {
                 {/* Quick Actions inside Card */}
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                   <TouchableOpacity
-                    style={{ 
-                      flex: 1, 
+                    style={{
+                      flex: 1,
                       flexDirection: 'row',
-                      backgroundColor: colors.primary, 
-                      height: 38, 
-                      borderRadius: 10, 
-                      alignItems: 'center', 
+                      backgroundColor: colors.primary,
+                      height: 38,
+                      borderRadius: 10,
+                      alignItems: 'center',
                       justifyContent: 'center',
                       gap: 8,
-                      opacity: printingGroup === `${selectedBatch.profile}-${selectedBatch.comment}` ? 0.6 : 1 
+                      opacity: printingGroup === `${selectedBatch.profile}-${selectedBatch.comment}` ? 0.6 : 1
                     }}
                     onPress={() => {
-                      handlePrintGroup(selectedBatch.profile, selectedBatch.comment, freshUsers);
+                      handlePrintGroup(selectedBatch.profile, selectedBatch.comment, availableVouchers);
                     }}
                     disabled={printingGroup === `${selectedBatch.profile}-${selectedBatch.comment}`}
                   >
@@ -628,12 +581,12 @@ export default function ListScreen() {
                   </TouchableOpacity>
 
                   <TouchableOpacity
-                    style={{ 
-                      backgroundColor: 'rgba(220,38,38,0.06)', 
-                      width: 38, 
-                      height: 38, 
-                      borderRadius: 10, 
-                      alignItems: 'center', 
+                    style={{
+                      backgroundColor: 'rgba(220,38,38,0.06)',
+                      width: 38,
+                      height: 38,
+                      borderRadius: 10,
+                      alignItems: 'center',
                       justifyContent: 'center',
                     }}
                     onPress={() => {
@@ -647,32 +600,36 @@ export default function ListScreen() {
               </View>
 
               {/* Stats Badges */}
-              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
-                <View style={{ flex: 1, backgroundColor: colors.secondary, padding: 10, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.glassBorder }}>
-                  <Text style={{ color: colors.textMuted, fontSize: 10, fontWeight: '600', letterSpacing: 0.4 }}>TOTAL</Text>
-                  <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: '700', marginTop: 2 }}>{originalCount}</Text>
+              <View style={{ flexDirection: 'row', gap: 6, marginBottom: 16 }}>
+                <View style={{ flex: 1, backgroundColor: colors.secondary, padding: 8, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: colors.glassBorder }}>
+                  <Text style={{ color: colors.textMuted, fontSize: 9, fontWeight: '600', letterSpacing: 0.4 }}>TOTAL</Text>
+                  <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '700', marginTop: 2 }}>{originalCount}</Text>
                 </View>
-                <View style={{ flex: 1, backgroundColor: 'rgba(34,197,94,0.04)', padding: 10, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(34,197,94,0.12)' }}>
-                  <Text style={{ color: '#22c55e', fontSize: 10, fontWeight: '600', letterSpacing: 0.4 }}>UNUSED</Text>
-                  <Text style={{ color: '#22c55e', fontSize: 16, fontWeight: '700', marginTop: 2 }}>{remainingCount}</Text>
+                <View style={{ flex: 1, backgroundColor: 'rgba(34,197,94,0.04)', padding: 8, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(34,197,94,0.12)' }}>
+                  <Text style={{ color: '#22c55e', fontSize: 9, fontWeight: '600', letterSpacing: 0.4 }}>UNUSED</Text>
+                  <Text style={{ color: '#22c55e', fontSize: 14, fontWeight: '700', marginTop: 2 }}>{remainingCount}</Text>
                 </View>
-                <View style={{ flex: 1, backgroundColor: 'rgba(245,158,11,0.04)', padding: 10, borderRadius: 12, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(245,158,11,0.12)' }}>
-                  <Text style={{ color: '#f59e0b', fontSize: 10, fontWeight: '600', letterSpacing: 0.4 }}>ACTIVE</Text>
-                  <Text style={{ color: '#f59e0b', fontSize: 16, fontWeight: '700', marginTop: 2 }}>{inUseVouchers.length}</Text>
+                <View style={{ flex: 1, backgroundColor: 'rgba(245,158,11,0.04)', padding: 8, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(245,158,11,0.12)' }}>
+                  <Text style={{ color: '#f59e0b', fontSize: 9, fontWeight: '600', letterSpacing: 0.4 }}>ACTIVE</Text>
+                  <Text style={{ color: '#f59e0b', fontSize: 14, fontWeight: '700', marginTop: 2 }}>{inUseVouchers.length}</Text>
+                </View>
+                <View style={{ flex: 1, backgroundColor: 'rgba(239,68,68,0.04)', padding: 8, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(239,68,68,0.12)' }}>
+                  <Text style={{ color: '#ef4444', fontSize: 9, fontWeight: '600', letterSpacing: 0.4 }}>EXPIRED</Text>
+                  <Text style={{ color: '#ef4444', fontSize: 14, fontWeight: '700', marginTop: 2 }}>{selectedBatch.expiredCount ?? 0}</Text>
                 </View>
               </View>
 
               {/* Search bar inside batch detail */}
-              <View style={{ 
-                flexDirection: 'row', 
-                alignItems: 'center', 
-                backgroundColor: colors.secondary, 
-                borderRadius: 12, 
-                paddingHorizontal: 12, 
+              <View style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                backgroundColor: colors.secondary,
+                borderRadius: 12,
+                paddingHorizontal: 12,
                 height: 40,
                 borderWidth: 1.5,
                 borderColor: colors.glassBorder,
-                marginBottom: 16
+                marginBottom: 12
               }}>
                 <Ionicons name="search" size={15} color={colors.textMuted} style={{ marginRight: 8 }} />
                 <TextInput
@@ -691,113 +648,252 @@ export default function ListScreen() {
                 ) : null}
               </View>
 
-              {/* Unused Vouchers List */}
-              <View style={{ marginBottom: 16 }}>
-                <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
-                  Unused Vouchers ({availableVouchers.filter(u => u.name.toLowerCase().includes(searchQuery.toLowerCase())).length})
-                </Text>
-                {(() => {
-                  const filteredUnused = availableVouchers.filter((u: any) =>
-                    u.name.toLowerCase().includes(searchQuery.toLowerCase())
-                  );
-                  if (filteredUnused.length === 0) {
-                    return (
-                      <View style={{ padding: 12, backgroundColor: colors.secondary + '66', borderRadius: 10, alignItems: 'center' }}>
-                        <Text style={{ color: colors.textMuted, fontSize: 12 }}>
-                          No unused vouchers found.
-                        </Text>
-                      </View>
-                    );
-                  }
-                  return filteredUnused.map((u: any) => (
+              {/* Filter status pills */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 8, paddingBottom: 4, marginBottom: 16 }}
+              >
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'online', label: 'Online' },
+                  { id: 'offline', label: 'Offline' },
+                  { id: 'expired', label: 'Expired' }
+                ].map(tab => {
+                  const isActive = filterStatus === tab.id;
+                  return (
                     <TouchableOpacity
-                      key={u.name}
+                      key={tab.id}
+                      onPress={() => setFilterStatus(tab.id as any)}
                       activeOpacity={0.7}
-                      onPress={async () => {
-                        await Clipboard.setStringAsync(u.name);
-                        Alert.alert('Copied', `Voucher code "${u.name}" copied to clipboard.`);
-                      }}
-                      style={{ 
-                        flexDirection: 'row', 
-                        alignItems: 'center', 
-                        justifyContent: 'space-between', 
-                        backgroundColor: colors.cardBg,
-                        borderWidth: 1.5,
-                        borderColor: colors.glassBorder,
-                        paddingVertical: 10,
-                        paddingHorizontal: 12,
-                        borderRadius: 12,
-                        marginBottom: 6
+                      style={{
+                        paddingHorizontal: 14,
+                        paddingVertical: 6,
+                        borderRadius: 20,
+                        borderWidth: 1,
+                        borderColor: isActive ? colors.primary : colors.glassBorder,
+                        backgroundColor: isActive ? colors.primary + '1a' : colors.secondary,
                       }}
                     >
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <Ionicons name="ticket-outline" size={14} color={colors.primary} />
-                        <Text style={{ color: colors.foreground, fontFamily: 'monospace', fontSize: 13, fontWeight: '700' }}>{u.name}</Text>
-                      </View>
-                      <Ionicons name="copy-outline" size={13} color={colors.textMuted} />
+                      <Text style={{
+                        fontSize: 11,
+                        fontWeight: '700',
+                        color: isActive ? colors.primary : colors.textMuted,
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.5
+                      }}>
+                        {tab.label}
+                      </Text>
                     </TouchableOpacity>
-                  ));
-                })()}
-              </View>
+                  );
+                })}
+              </ScrollView>
+
+              {/* Unused Vouchers List */}
+              {displayedUnused.length > 0 && (
+                <View style={{ marginBottom: 16 }}>
+                  <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
+                    Unused Vouchers ({displayedUnused.length})
+                  </Text>
+                  {(() => {
+                    const visible = displayedUnused.slice(0, 5);
+                    const remaining = displayedUnused.length - visible.length;
+                    return (
+                      <>
+                        {visible.map((u: any) => {
+                          const uName = getVoucherName(u);
+                          return (
+                            <TouchableOpacity
+                              key={uName}
+                              activeOpacity={0.7}
+                              onPress={async () => {
+                                await Clipboard.setStringAsync(uName);
+                                Alert.alert('Copied', `Voucher code "${uName}" copied to clipboard.`);
+                              }}
+                              style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                backgroundColor: colors.cardBg,
+                                borderWidth: 1.5,
+                                borderColor: colors.glassBorder,
+                                paddingVertical: 10,
+                                paddingHorizontal: 12,
+                                borderRadius: 12,
+                                marginBottom: 6
+                              }}
+                            >
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <Ionicons name="ticket-outline" size={14} color={colors.primary} />
+                                <Text style={{ color: colors.foreground, fontFamily: 'monospace', fontSize: 13, fontWeight: '700' }}>{uName}</Text>
+                              </View>
+                              <Ionicons name="copy-outline" size={13} color={colors.textMuted} />
+                            </TouchableOpacity>
+                          );
+                        })}
+                        {remaining > 0 && (
+                          <Text style={{ color: colors.textMuted, fontSize: 11, textAlign: 'center', marginTop: 2 }}>
+                            +{remaining} more unused vouchers
+                          </Text>
+                        )}
+                      </>
+                    );
+                  })()}
+                </View>
+              )}
 
               {/* Active / In-Use List */}
-              <View style={{ marginBottom: 20 }}>
-                <Text style={{ color: '#f59e0b', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
-                  Active / In-Use Vouchers ({filteredInUse.length})
-                </Text>
+              {displayedInUse.length > 0 && (
+                <View style={{ marginBottom: 20 }}>
+                  <Text style={{ color: '#f59e0b', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
+                    Active / In-Use Vouchers ({displayedInUse.length})
+                  </Text>
 
-                {filteredInUse.length === 0 ? (
-                  <View style={{ padding: 12, backgroundColor: colors.secondary + '66', borderRadius: 10, alignItems: 'center' }}>
-                    <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: 'center' }}>
-                      {searchQuery ? 'No matching active vouchers.' : 'No active vouchers in this batch.'}
-                    </Text>
-                  </View>
-                ) : (
-                  filteredInUse.map((u: any) => {
-                    const session = activeSessions.find((s: any) => s.user === u.name);
-                    const killSched = schedulers.find((s: any) => s.name === `kill_${u.name}`);
-                    const remaining = getRemainingTime(session, u, killSched);
-                    const isOnline = !!session;
+                  {displayedInUse.map((u: any) => {
+                    const uName = getVoucherName(u);
+                    const isOnline = !!u.isOnline;
 
                     return (
-                      <View key={u.name} style={{ 
-                        flexDirection: 'row', 
-                        alignItems: 'center', 
-                        justifyContent: 'space-between', 
+                      <View key={uName} style={{
+                        flexDirection: 'column',
                         backgroundColor: colors.cardBg,
                         borderWidth: 1.5,
-                        borderColor: colors.glassBorder,
+                        borderColor: isOnline ? 'rgba(59,130,246,0.25)' : colors.glassBorder,
                         paddingVertical: 10,
                         paddingHorizontal: 12,
                         borderRadius: 12,
                         marginBottom: 6
                       }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: '#f59e0b' }} />
-                          <Text style={{ color: colors.foreground, fontFamily: 'monospace', fontSize: 13, fontWeight: '700' }}>{u.name}</Text>
-                          {isOnline && (
-                            <View style={{ backgroundColor: 'rgba(59, 130, 246, 0.08)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
-                              <Text style={{ color: colors.primary, fontSize: 8, fontWeight: '600' }}>Online</Text>
-                            </View>
-                          )}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: isOnline ? '#22c55e' : '#f59e0b' }} />
+                            <Text style={{ color: colors.foreground, fontFamily: 'monospace', fontSize: 13, fontWeight: '700' }}>{uName}</Text>
+                            {isOnline ? (
+                              <View style={{ backgroundColor: 'rgba(34,197,94,0.10)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                                <Text style={{ color: '#22c55e', fontSize: 8, fontWeight: '600' }}>ONLINE</Text>
+                              </View>
+                            ) : (
+                              <View style={{ backgroundColor: 'rgba(245,158,11,0.10)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                                <Text style={{ color: '#f59e0b', fontSize: 8, fontWeight: '600' }}>OFFLINE</Text>
+                              </View>
+                            )}
+                          </View>
+                          
+                          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                            {isOnline && u.uptime ? (
+                              <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700' }}>{u.uptime}</Text>
+                            ) : null}
+                            {u.bytesOut ? (
+                              <Text style={{ color: colors.textMuted, fontSize: 10 }}>
+                                Usage: {Math.floor(parseInt(u.bytesOut) / (1024 * 1024))} MB
+                              </Text>
+                            ) : null}
+                          </View>
                         </View>
-                        <View style={{ alignItems: 'flex-end' }}>
-                          <Text style={{ color: colors.textMuted, fontSize: 11 }}>
-                            Remaining: <Text style={{ color: colors.primary, fontWeight: '700' }}>{remaining}</Text>
+
+                        {isOnline && u.ipAddress && (
+                          <Text style={{ color: colors.textMuted, fontSize: 10, fontFamily: 'monospace', marginLeft: 12, marginTop: 2 }}>
+                            IP: {u.ipAddress}
                           </Text>
-                        </View>
+                        )}
+
+                        {/* Date details and remaining data/time */}
+                        {(u.loginDate || u.expDate || (u.remainingBytes !== undefined && u.remainingBytes !== null)) ? (
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginLeft: 12, marginTop: 6, borderTopWidth: 1, borderTopColor: colors.glassBorder + '10', paddingTop: 6 }}>
+                            {u.loginDate && (
+                              <Text style={{ fontSize: 9, color: colors.textMuted }}>
+                                Login: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{u.loginDate}</Text>
+                              </Text>
+                            )}
+                            {u.expDate && (
+                              <Text style={{ fontSize: 9, color: colors.textMuted }}>
+                                Expires: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{u.expDate}</Text>
+                              </Text>
+                            )}
+                            {u.remainingSeconds !== undefined && u.remainingSeconds !== null && u.expDate && (
+                              <Text style={{ fontSize: 9, color: colors.primary, fontWeight: '700' }}>
+                                ({getRemainingTimeStr(u.remainingSeconds)})
+                              </Text>
+                            )}
+                            {u.remainingBytes !== undefined && u.remainingBytes !== null && (
+                              <Text style={{ fontSize: 9, color: colors.primary, fontWeight: '700' }}>
+                                ({formatBytes(u.remainingBytes)} left)
+                              </Text>
+                            )}
+                          </View>
+                        ) : null}
                       </View>
                     );
-                  })
-                )}
-              </View>
+                  })}
+                </View>
+              )}
+
+              {/* Expired Vouchers List */}
+              {displayedExpired.length > 0 && (
+                <View style={{ marginBottom: 20 }}>
+                  <Text style={{ color: '#ef4444', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
+                    Expired Vouchers ({displayedExpired.length})
+                  </Text>
+                  {displayedExpired.map((u: any) => {
+                    const uName = getVoucherName(u);
+                    return (
+                      <View key={uName} style={{
+                        flexDirection: 'column',
+                        backgroundColor: colors.cardBg,
+                        borderWidth: 1.5,
+                        borderColor: 'rgba(239, 68, 68, 0.15)',
+                        paddingVertical: 10,
+                        paddingHorizontal: 12,
+                        borderRadius: 12,
+                        marginBottom: 6
+                      }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <Ionicons name="ticket-outline" size={14} color="#ef4444" style={{ opacity: 0.7 }} />
+                            <Text style={{ color: colors.textMuted, fontFamily: 'monospace', fontSize: 13, fontWeight: '700', textDecorationLine: 'line-through' }}>{uName}</Text>
+                          </View>
+                          <Text style={{ color: '#ef4444', fontSize: 10, fontWeight: '600' }}>EXPIRED</Text>
+                        </View>
+                        {(u.loginDate || u.expDate || (u.remainingBytes !== undefined && u.remainingBytes !== null)) ? (
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginLeft: 20, marginTop: 6, borderTopWidth: 1, borderTopColor: 'rgba(239,68,68,0.1)', paddingTop: 6 }}>
+                            {u.loginDate && (
+                              <Text style={{ fontSize: 9, color: colors.textMuted }}>
+                                Login: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{u.loginDate}</Text>
+                              </Text>
+                            )}
+                            {u.expDate && (
+                              <Text style={{ fontSize: 9, color: colors.textMuted }}>
+                                Expired: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{u.expDate}</Text>
+                              </Text>
+                            )}
+                            {u.remainingBytes !== undefined && u.remainingBytes !== null && (
+                              <Text style={{ fontSize: 9, color: colors.textMuted }}>
+                                Data Left: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{formatBytes(u.remainingBytes)}</Text>
+                              </Text>
+                            )}
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+
+              {displayedUnused.length === 0 && displayedInUse.length === 0 && displayedExpired.length === 0 && (
+                <View style={{ padding: 24, backgroundColor: colors.secondary + '66', borderRadius: 12, alignItems: 'center', marginTop: 10 }}>
+                  <Ionicons name="filter-outline" size={24} color={colors.textMuted} style={{ marginBottom: 6 }} />
+                  <Text style={{ color: colors.textMuted, fontSize: 12, textAlign: 'center' }}>
+                    No vouchers match the selected filter.
+                  </Text>
+                </View>
+              )}
               <View style={{ height: 50 }} />
             </ScrollView>
           </View>
         );
       })() : (
-        <ScrollView 
-          style={{ flex: 1, padding: 20 }} 
+        <ScrollView
+          style={{ flex: 1, padding: 20 }}
           showsVerticalScrollIndicator={false}
         >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
@@ -807,7 +903,7 @@ export default function ListScreen() {
             </TouchableOpacity>
           </View>
 
-          {vouchers.length > 0 && (
+          {cloudBatches.length > 0 && (
             // Batch Overview — v0 style: 3-col large numbers in a rounded bordered card
             <View style={{
               flexDirection: 'row',
@@ -822,6 +918,7 @@ export default function ListScreen() {
                 { label: 'Total', value: stats.totalGenerated, color: colors.foreground },
                 { label: 'Unused', value: stats.totalAvailable, color: '#22c55e' },
                 { label: 'Active', value: stats.totalActive, color: '#f59e0b' },
+                { label: 'Expired', value: stats.totalExpired, color: '#ef4444' },
               ].map((stat, i, arr) => (
                 <View
                   key={stat.label}
@@ -845,24 +942,24 @@ export default function ListScreen() {
           )}
 
           {errorMsg ? (
-            <View style={{ 
-              backgroundColor: 'rgba(220,38,38,0.06)', 
-              padding: 20, 
-              borderRadius: 12, 
-              marginBottom: 20, 
-              alignItems: 'center' 
+            <View style={{
+              backgroundColor: 'rgba(220,38,38,0.06)',
+              padding: 20,
+              borderRadius: 12,
+              marginBottom: 20,
+              alignItems: 'center'
             }}>
               <Ionicons name="alert-circle-outline" size={32} color="#ef4444" style={{ marginBottom: 10 }} />
               <Text style={{ color: '#ef4444', textAlign: 'center', marginBottom: 15, fontSize: 13, lineHeight: 18 }}>{errorMsg}</Text>
-              <TouchableOpacity 
-                onPress={loadVouchers} 
+              <TouchableOpacity
+                onPress={loadVouchers}
                 disabled={isLoading}
-                style={{ 
+                style={{
                   flexDirection: 'row',
                   alignItems: 'center',
-                  backgroundColor: colors.primary, 
-                  paddingVertical: 10, 
-                  paddingHorizontal: 20, 
+                  backgroundColor: colors.primary,
+                  paddingVertical: 10,
+                  paddingHorizontal: 20,
                   borderRadius: 10,
                   gap: 8
                 }}
@@ -879,128 +976,164 @@ export default function ListScreen() {
             </View>
           ) : null}
 
-          {vouchers.length === 0 && !isLoading && !errorMsg ? (
+          {cloudBatches.length === 0 && !isLoading && !errorMsg ? (
             <View style={{ backgroundColor: 'rgba(255,255,255,0.02)', padding: 20, borderRadius: 12, marginBottom: 20, alignItems: 'center' }}>
               <Text style={{ color: colors.textMuted, textAlign: 'center', fontSize: 15, fontWeight: '500' }}>No vouchers found.</Text>
               <Text style={{ color: colors.textMuted, textAlign: 'center', fontSize: 12, marginTop: 4 }}>Generate some from the Generate tab.</Text>
             </View>
           ) : null}
 
-          {Object.entries(grouped)
-            .filter(([prof]) => prof !== 'default')
-            .sort(([a], [b]) => a.localeCompare(b))
-            .flatMap(([prof, batches]) =>
-              Object.entries(batches)
-                .sort(([a], [b]) => b.localeCompare(a))
-                .map(([comment, users]) => {
-                  const groupKey = `${prof}-${comment}`;
-                  const originalCountMatch = comment.match(/\|\s*(\d{4})$/);
-                  const originalCount = originalCountMatch ? parseInt(originalCountMatch[1]) : users.length;
-                  const unusedCount = users.filter((u: any) => !schedulers.some((s: any) => s.name === `kill_${u.name}`)).length;
-                  const activeCount = users.filter((u: any) => schedulers.some((s: any) => s.name === `kill_${u.name}`)).length;
-                  const formattedTime = formatBatchTime(comment);
-                  const firstUser = users[0];
-                  const limitBytes = firstUser?.['limit-bytes-total'] ? parseInt(firstUser['limit-bytes-total']) : 0;
+          {cloudBatches
+            .filter((b: any) => b.profile !== 'default')
+            .sort((a: any, b: any) => a.profile.localeCompare(b.profile))
+            .map((batch: any) => {
+              const groupKey = `${batch.profile}-${batch.comment}`;
+              const formattedTime = formatBatchTime(batch.comment);
+              const limitBytes = getBatchLimitBytes(batch.profile, profiles);
 
-                  return (
-                    <TouchableOpacity
-                      key={groupKey}
-                      onPress={() => setSelectedBatch({ profile: prof, comment, users })}
-                      activeOpacity={0.7}
-                      style={{
-                        flexDirection: 'column',
-                        backgroundColor: colors.cardBg,
-                        paddingHorizontal: 12,
-                        paddingVertical: 8,
-                        borderRadius: 12,
-                        borderWidth: 1.5,
-                        borderColor: colors.glassBorder,
-                        marginBottom: 4,
-                      }}
-                    >
-                      {/* Top row: profile name (left) + date (right) */}
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                        <Text style={{ fontSize: 9, fontWeight: '700', color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
-                          {prof}{limitBytes > 0 ? `  ·  ${getGBString(limitBytes)}` : ''}
-                        </Text>
-                        <Text style={{ fontSize: 9, color: colors.textMuted }}>
-                          {formattedTime}
-                        </Text>
-                      </View>
+              return (
+                <TouchableOpacity
+                  key={groupKey}
+                  onPress={async () => {
+                    setLoadingBatchDetails(true);
+                    try {
+                      const detail = await fetchVoucherBatchDetailAPI(batch.profile, batch.comment);
+                      const users = [
+                        ...detail.unusedVouchers,
+                        ...detail.activeVouchers,
+                        ...(detail.expiredVouchers ?? [])
+                      ];
+                      setSelectedBatch({
+                        ...detail,
+                        users
+                      });
+                    } catch (e: any) {
+                      Alert.alert("Error", "Failed to load batch details: " + e.message);
+                    } finally {
+                      setLoadingBatchDetails(false);
+                    }
+                  }}
+                  activeOpacity={0.7}
+                  style={{
+                    flexDirection: 'column',
+                    backgroundColor: colors.cardBg,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 12,
+                    borderWidth: 1.5,
+                    borderColor: colors.glassBorder,
+                    marginBottom: 4,
+                  }}
+                >
+                  {/* Top row: profile name (left) + date (right) */}
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={{ fontSize: 9, fontWeight: '700', color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                      {batch.profile}{limitBytes > 0 ? `  ·  ${getGBString(limitBytes)}` : ''}
+                    </Text>
+                    <Text style={{ fontSize: 9, color: colors.textMuted }}>
+                      {formattedTime}
+                    </Text>
+                  </View>
 
-                      {/* Main content row */}
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                        {/* Left: voucher count */}
-                        <View style={{ width: 64, alignItems: 'center', flexShrink: 0 }}>
-                          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.foreground, lineHeight: 17 }}>
-                            {originalCount}
-                          </Text>
-                          <Text style={{ fontSize: 9, color: colors.textMuted, marginTop: 2, lineHeight: 10 }}>vouchers</Text>
-                        </View>
+                  {/* Main content row */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    {/* Left: voucher count */}
+                    <View style={{ width: 64, alignItems: 'center', flexShrink: 0 }}>
+                      <Text style={{ fontSize: 14, fontWeight: '700', color: colors.foreground, lineHeight: 17 }}>
+                        {batch.originalCount}
+                      </Text>
+                      <Text style={{ fontSize: 9, color: colors.textMuted, marginTop: 2, lineHeight: 10 }}>vouchers</Text>
+                    </View>
 
-                        {/* Center: stats */}
-                        <View style={{
-                          flex: 1,
-                          borderLeftWidth: 1,
-                          borderLeftColor: colors.glassBorder,
-                          paddingLeft: 12,
-                          minWidth: 0,
-                        }}>
-                          <Text style={{ fontSize: 10 }}>
-                            <Text style={{ color: '#22c55e', fontWeight: '600' }}>{unusedCount}</Text>
-                            <Text style={{ color: colors.textMuted }}> unused  </Text>
-                            <Text style={{ color: '#f59e0b', fontWeight: '600' }}>{activeCount}</Text>
-                            <Text style={{ color: colors.textMuted }}> active</Text>
-                          </Text>
-                        </View>
+                    {/* Center: stats */}
+                    <View style={{
+                      flex: 1,
+                      borderLeftWidth: 1,
+                      borderLeftColor: colors.glassBorder,
+                      paddingLeft: 12,
+                      minWidth: 0,
+                    }}>
+                      <Text style={{ fontSize: 10 }}>
+                        <Text style={{ color: '#22c55e', fontWeight: '600' }}>{batch.unusedCount}</Text>
+                        <Text style={{ color: colors.textMuted }}> unused  </Text>
+                        <Text style={{ color: '#f59e0b', fontWeight: '600' }}>{batch.activeCount}</Text>
+                        <Text style={{ color: colors.textMuted }}> active  </Text>
+                        <Text style={{ color: '#ef4444', fontWeight: '600' }}>{batch.expiredCount ?? 0}</Text>
+                        <Text style={{ color: colors.textMuted }}> exp</Text>
+                      </Text>
+                    </View>
 
-                        {/* Right: actions */}
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}>
-                          <TouchableOpacity
-                            onPress={() => handlePrintGroup(prof, comment, users)}
-                            disabled={printingGroup === groupKey}
-                            activeOpacity={0.75}
-                            style={{
-                              flexDirection: 'row',
-                              alignItems: 'center',
-                              gap: 4,
-                              backgroundColor: colors.primary,
-                              paddingHorizontal: 10,
-                              paddingVertical: 6,
-                              borderRadius: 8,
-                            }}
-                          >
-                            {printingGroup === groupKey ? (
-                              <ActivityIndicator size="small" color="#fff" style={{ transform: [{ scale: 0.75 }] }} />
-                            ) : (
-                              <>
-                                <Ionicons name="print-outline" size={12} color="#fff" />
-                                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '600' }}>Print</Text>
-                              </>
-                            )}
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            onPress={() => handleDeleteGroup(`${prof} (${formattedTime})`, users)}
-                            disabled={isDeleting || printingGroup === groupKey}
-                            activeOpacity={0.7}
-                            style={{
-                              width: 28,
-                              height: 28,
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              borderRadius: 8,
-                            }}
-                          >
-                            <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
-            )}
+                    {/* Right: actions */}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 }}>
+                      <TouchableOpacity
+                        onPress={() => handlePrintGroup(batch.profile, batch.comment)}
+                        disabled={printingGroup === groupKey}
+                        activeOpacity={0.75}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                          backgroundColor: colors.primary,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 8,
+                        }}
+                      >
+                        {printingGroup === groupKey ? (
+                          <ActivityIndicator size="small" color="#fff" style={{ transform: [{ scale: 0.75 }] }} />
+                        ) : (
+                          <>
+                            <Ionicons name="print-outline" size={12} color="#fff" />
+                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: '600' }}>Print</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => handleDeleteGroup(`${batch.profile} (${formattedTime})`, undefined, batch.profile, batch.comment)}
+                        disabled={isDeleting || printingGroup === groupKey}
+                        activeOpacity={0.7}
+                        style={{
+                          width: 28,
+                          height: 28,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          borderRadius: 8,
+                        }}
+                      >
+                        <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </TouchableOpacity>
+              );
+            })
+          }
+
           <View style={{ height: 50 }} />
         </ScrollView>
+      )}
+
+      {loadingBatchDetails && (
+        <View style={{
+          ...StyleSheet.absoluteFillObject,
+          backgroundColor: 'rgba(0,0,0,0.6)',
+          justifyContent: 'center',
+          alignItems: 'center',
+          zIndex: 9999
+        }}>
+          <View style={{
+            backgroundColor: colors.cardBg,
+            padding: 24,
+            borderRadius: 16,
+            borderWidth: 1.5,
+            borderColor: colors.glassBorder,
+            alignItems: 'center',
+            gap: 12
+          }}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '600' }}>Loading batch details...</Text>
+          </View>
+        </View>
       )}
     </View>
   );

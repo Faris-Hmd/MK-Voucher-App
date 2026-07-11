@@ -7,7 +7,7 @@ import {
 import { useTheme } from '../ThemeContext';
 import {
   fetchProfilesAPI, createProfileAPI, deleteProfileAPI,
-  renameProfileAPI, generateProfileScript,
+  renameProfileAPI,
 } from '../api';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -130,9 +130,7 @@ export default function VoucherProfilesScreen() {
   const [editName, setEditName] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
-  // Script Modal State
-  const [scriptModal, setScriptModal] = useState(false);
-  const [scriptTarget, setScriptTarget] = useState<any>(null);
+
 
   useEffect(() => { loadProfiles(); }, []);
 
@@ -207,10 +205,7 @@ export default function VoucherProfilesScreen() {
     finally { setIsSaving(false); }
   };
 
-  const handleOpenScript = (p: any) => {
-    setScriptTarget(p);
-    setScriptModal(true);
-  };
+
 
   return (
     <KeyboardAvoidingView
@@ -314,13 +309,7 @@ export default function VoucherProfilesScreen() {
 
                 {/* Action Buttons */}
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <TouchableOpacity
-                    onPress={() => handleOpenScript(p)}
-                    style={[local.actionButton, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  >
-                    <Ionicons name="code-working" size={13} color={colors.primary} />
-                  </TouchableOpacity>
+
                   <TouchableOpacity
                     onPress={() => { setEditTarget(p); setEditName(p.name); setEditModal(true); }}
                     style={[local.actionButton, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}
@@ -508,42 +497,7 @@ export default function VoucherProfilesScreen() {
           </View>
         </Modal>
 
-        {/* Script Modal */}
-        <Modal visible={scriptModal} transparent animationType="slide">
-          <View style={local.overlay}>
-            <View style={[local.modalBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, maxHeight: '80%' }]}>
-              <View style={[local.rowBetween, { marginBottom: 12 }]}>
-                <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: '700' }}>MikroTik Script</Text>
-                <TouchableOpacity onPress={() => setScriptModal(false)}>
-                  <Ionicons name="close" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-              </View>
-              <ScrollView style={{ backgroundColor: colors.inputBg, borderRadius: 10, padding: 10, marginBottom: 14 }}>
-                <Text style={{ color: colors.foreground, fontFamily: 'monospace', fontSize: 11, lineHeight: 16 }}>
-                  {scriptTarget && (() => {
-                    const comment = scriptTarget.comment || '';
-                    const isData = comment.includes('LIMIT:');
-                    if (isData) {
-                      return '# Voucher only ends by usage. No wall-clock timeout script generated.';
-                    } else {
-                      const parts = comment.split('|');
-                      let validity = '1h'; // default fallback
-                      const timePart = parts.find((pt: string) => pt.startsWith('TIME:'));
-                      if (timePart) validity = timePart.split(':')[1];
-                      return generateProfileScript(validity) || '# No script needed for unlimited time validity.';
-                    }
-                  })()}
-                </Text>
-              </ScrollView>
-              <TouchableOpacity
-                style={[local.formButton, { backgroundColor: colors.primary, borderColor: colors.primary }]}
-                onPress={() => setScriptModal(false)}
-              >
-                <Text style={{ color: '#fff', fontWeight: '600', fontSize: 13 }}>Got it</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
+
 
         <View style={{ height: 50 }} />
       </ScrollView>

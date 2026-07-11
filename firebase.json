@@ -1,7 +1,7 @@
 {
   "firestore": {
     "database": "(default)",
-    "location": "us-central",
+    "location": "nam5",
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"
   },
@@ -9,7 +9,13 @@
     "providers": {
       "googleSignIn": {
         "oAuthBrandDisplayName": "mk-maneger",
-        "supportEmail": "bluocat4@gmail.com"
+        "supportEmail": "bluocat4@gmail.com",
+        "authorizedRedirectUris": [
+          "http://localhost",
+          "https://2a02-4780-7-43e7--1.sslip.io",
+          "https://mk-voucher-web.vercel.app",
+          "https://mk-voucher-qjltww73d-farishmds-projects.vercel.app"
+        ]
       }
     }
   }

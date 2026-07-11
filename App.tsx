@@ -16,25 +16,25 @@ try {
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from './src/ThemeContext';
-import { checkConnectionAPI, fetchSystemResourcesAPI, fetchSystemHealthAPI, fetchActiveSessionsAPI, formatUptimeAPI, setServerUrl } from './src/api';
-import { 
-  loadConfig, 
-  saveConfig, 
-  saveSavedRouters, 
-  loadSavedRouters, 
-  syncSavedRoutersToFirestore, 
-  loadSavedRoutersFromFirestore, 
+import { fetchRouterStatusAPI, RouterStatusResponse, formatUptimeAPI, setServerUrl } from './src/api';
+import {
+  loadConfig,
+  saveConfig,
+  saveSavedRouters,
+  loadSavedRouters,
+  syncSavedRoutersToFirestore,
+  loadSavedRoutersFromFirestore,
   loadServerUrl,
-  RouterConfig 
+  RouterConfig
 } from './src/store';
 
-import { 
+import {
   useFonts,
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
-  PlusJakartaSans_800ExtraBold 
+  PlusJakartaSans_800ExtraBold
 } from '@expo-google-fonts/plus-jakarta-sans';
 
 import GenerateScreen from './src/screens/GenerateScreen';
@@ -44,27 +44,32 @@ import VoucherProfilesScreen from './src/screens/VoucherProfilesScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import PendingScreen from './src/screens/PendingScreen';
 import RouterSelectionScreen from './src/screens/RouterSelectionScreen';
-import WireGuard, { compileWgConfig } from './src/native/WireGuard';
+import RouterSettingsScreen from './src/screens/RouterSettingsScreen';
+import RevenueScreen from './src/screens/RevenueScreen';
 
 import PagerView from 'react-native-pager-view';
 import { getAuth, onAuthStateChanged, FirebaseAuthTypes } from '@react-native-firebase/auth';
 
 import { getFirestore, doc, onSnapshot, setDoc, serverTimestamp } from '@react-native-firebase/firestore';
 
-type Tab = 'generate' | 'profiles' | 'list' | 'users';
+type Tab = 'generate' | 'profiles' | 'list' | 'revenue' | 'users' | 'settings';
 
 const tabs: { key: Tab; label: string; icon: string }[] = [
-  { key: 'generate', label: 'Vouchers',  icon: 'ticket-outline' },
-  { key: 'profiles', label: 'Profiles',  icon: 'server-outline' },
-  { key: 'list',     label: 'Batch',     icon: 'layers-outline' },
-  { key: 'users',    label: 'Users',     icon: 'people-outline' },
+  { key: 'generate', label: 'Vouchers', icon: 'ticket-outline' },
+  { key: 'profiles', label: 'Profiles', icon: 'server-outline' },
+  { key: 'list', label: 'Batch', icon: 'layers-outline' },
+  { key: 'revenue', label: 'Revenue', icon: 'cash-outline' },
+  { key: 'users', label: 'Users', icon: 'people-outline' },
+  { key: 'settings', label: 'Settings', icon: 'cog-outline' },
 ];
 
 const TAB_TITLES: Record<Tab, string> = {
   generate: 'Vouchers',
   profiles: 'Profiles',
-  list:     'Batch & Print',
-  users:    'Users',
+  list: 'Batch & Print',
+  revenue: 'Revenue Stats',
+  users: 'Users',
+  settings: 'Router Settings',
 };
 
 function AppInner() {
@@ -77,7 +82,7 @@ function AppInner() {
   const [resources, setResources] = useState<any>(null);
   const [health, setHealth] = useState<any>(null);
   const [onlineCount, setOnlineCount] = useState<number>(0);
-  
+
   const checkInterval = useRef<any>(null);
   const pagerRef = useRef<PagerView>(null);
   const insets = useSafeAreaInsets();
@@ -140,17 +145,12 @@ function AppInner() {
   const checkStatus = async () => {
     if (!isRouterConnected || !activeRouter) return;
     try {
-      const status = await checkConnectionAPI();
-      setIsConnected(status);
-      if (status) {
-        const [res, h, active] = await Promise.all([
-          fetchSystemResourcesAPI(),
-          fetchSystemHealthAPI(),
-          fetchActiveSessionsAPI().catch(() => [])
-        ]);
-        setResources(res);
-        setHealth(h);
-        setOnlineCount(Array.isArray(active) ? active.length : 0);
+      const data = await fetchRouterStatusAPI();
+      setIsConnected(data.online);
+      if (data.online) {
+        setResources(data.resources);
+        setHealth(data.health);
+        setOnlineCount(data.activeUsers);
       } else {
         setResources(null);
         setHealth(null);
@@ -181,20 +181,50 @@ function AppInner() {
     await saveConfig(targetConfig);
     setActiveRouter(targetConfig);
 
-    // Verify router connectivity (try up to 3 times to account for VPN tunnel establishment)
+    // Clear stale data from any previously connected router
+    setResources(null);
+    setHealth(null);
+    setOnlineCount(0);
+    setIsConnected(null);
+
     let verifySuccess = false;
-    const maxRetries = useVpn ? 3 : 1;
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      if (checkAborted && checkAborted()) return false;
-      const status = await checkConnectionAPI();
-      if (status) {
+    let statusData: RouterStatusResponse | null = null;
+
+    if (router.isCloudManaged) {
+      // For cloud-managed routers the server proxy handles connectivity.
+      // We trust the server's status directly — one attempt only, no retries.
+      try {
+        if (checkAborted && checkAborted()) return false;
+        const data = await fetchRouterStatusAPI();
+        // Accept either online or offline — we still allow connecting to a
+        // cloud-managed router so the user can see live status once inside.
         verifySuccess = true;
-        break;
+        statusData = data.online ? data : { online: false, resources: null, health: null, activeUsers: 0 };
+      } catch (e) {
+        // Even if the status call fails, allow the connection attempt for cloud routers
+        verifySuccess = true;
+        statusData = { online: false, resources: null, health: null, activeUsers: 0 };
       }
-      if (attempt < maxRetries) {
-        for (let delay = 0; delay < 2000; delay += 200) {
-          if (checkAborted && checkAborted()) return false;
-          await new Promise(r => setTimeout(r, 200));
+    } else {
+      // For local / VPN routers verify connectivity (retry up to 3 times for VPN tunnel establishment)
+      const maxRetries = useVpn ? 3 : 1;
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        if (checkAborted && checkAborted()) return false;
+        try {
+          const data = await fetchRouterStatusAPI();
+          if (data.online) {
+            verifySuccess = true;
+            statusData = data;
+            break;
+          }
+        } catch (e) {
+          // Ignored, we retry
+        }
+        if (attempt < maxRetries) {
+          for (let delay = 0; delay < 2000; delay += 200) {
+            if (checkAborted && checkAborted()) return false;
+            await new Promise(r => setTimeout(r, 200));
+          }
         }
       }
     }
@@ -202,23 +232,18 @@ function AppInner() {
     if (checkAborted && checkAborted()) return false;
 
     if (verifySuccess) {
-      setIsConnected(true);
+      setIsConnected(statusData?.online ?? false);
       setIsRouterConnected(true);
       setIsAutoConnecting(false);
-      
-      // Load initial resources
-      try {
-        const [res, h, active] = await Promise.all([
-          fetchSystemResourcesAPI(),
-          fetchSystemHealthAPI(),
-          fetchActiveSessionsAPI().catch(() => [])
-        ]);
-        setResources(res);
-        setHealth(h);
-        setOnlineCount(Array.isArray(active) ? active.length : 0);
-      } catch (e) {
-        console.warn('Failed to fetch initial router resources:', e);
+
+      if (statusData?.online) {
+        setResources(statusData.resources);
+        setHealth(statusData.health);
+        setOnlineCount(statusData.activeUsers);
       }
+      // For cloud routers that showed offline at connect time,
+      // checkStatus will be triggered automatically by isRouterConnected
+      // becoming true and will populate resources as soon as it succeeds.
 
       // Sync choice back to the saved routers list
       setSavedRouters(prev => {
@@ -239,9 +264,6 @@ function AppInner() {
   };
 
   const disconnectRouter = async () => {
-    try {
-      await WireGuard.disconnect();
-    } catch (e) {}
     await saveConfig(null as any);
     setActiveRouter(null);
     setIsConnected(false);
@@ -318,9 +340,9 @@ function AppInner() {
 
         {/* Right Side: Active Profile Name, Status Dot & Switch router button */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <View style={{ 
-            flexDirection: 'row', 
-            alignItems: 'center', 
+          <View style={{
+            flexDirection: 'row',
+            alignItems: 'center',
             gap: 6,
             paddingHorizontal: 8,
             paddingVertical: 5,
@@ -413,7 +435,9 @@ function AppInner() {
         <View key="1"><GenerateScreen /></View>
         <View key="2"><VoucherProfilesScreen /></View>
         <View key="3"><ListScreen /></View>
-        <View key="4"><UsersScreen /></View>
+        <View key="4"><RevenueScreen /></View>
+        <View key="5"><UsersScreen /></View>
+        <View key="6"><RouterSettingsScreen /></View>
       </PagerView>
 
       {/* Bottom Navigation Bar */}
