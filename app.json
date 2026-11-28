@@ -1,26 +1,26 @@
 {
   "expo": {
-    "name": "MK Voucher",
-    "slug": "MK-Voucher-App",
+    "name": "MikMan Mobile",
+    "slug": "mikman-mobile",
+    "scheme": "mikman",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "dark",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#f0f4f8"
+      "backgroundColor": "#121214"
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.faris.mkvoucher"
+      "bundleIdentifier": "com.faris.mikman"
     },
     "android": {
-      "package": "com.faris.mkvoucher",
-      "googleServicesFile": "./google-services.json",
+      "package": "com.faris.mikman",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#030305"
+        "backgroundColor": "#121214"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false
@@ -29,7 +29,6 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "@react-native-firebase/app",
       "@react-native-google-signin/google-signin",
       [
         "expo-build-properties",
@@ -45,7 +44,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 300,
           "resizeMode": "contain",
-          "backgroundColor": "#f0f4f8"
+          "backgroundColor": "#121214"
         }
       ]
     ],

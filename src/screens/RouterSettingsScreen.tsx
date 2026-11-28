@@ -1,206 +1,475 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+  ActivityIndicator,
+  StyleSheet,
+  RefreshControl,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import { useTheme } from '../ThemeContext';
-import { provisionRestOfConfigAPI } from '../api';
+import { fontSizes } from '../theme';
+import PageHeaderCard from '../components/PageHeaderCard';
+import BottomDrawer from '../components/BottomDrawer';
+import { loadConfig, RouterConfig } from '../store';
+import {
+  fetchRouterStatusAPI,
+  updateRouterProfileAPI,
+  provisionWifiSSIDAPI,
+  provisionHotspotServerAPI,
+  provisionHotspotFilesAPI,
+  fetchHotspotUploadJobStatusAPI,
+  generateCloudScriptAPI,
+  deleteRouterProfileAPI,
+  formatUptimeAPI,
+  RouterStatusResponse,
+} from '../api';
 
-export default function RouterSettingsScreen() {
+const HARDWARE_MODELS = [
+  { value: 'hap-ax3', label: 'hAP AX³' },
+  { value: 'hap-ax2', label: 'hAP AX²' },
+  { value: 'hap-ac3', label: 'hAP AC³' },
+  { value: 'hap-ac2', label: 'hAP AC²' },
+  { value: 'l009', label: 'L009' },
+  { value: 'chr', label: 'CHR' },
+  { value: 'other', label: 'Other' },
+];
+
+export default function RouterSettingsScreen({
+  onRouterDeleted,
+}: {
+  onRouterDeleted?: () => void;
+}) {
   const { colors, styles } = useTheme();
-  const [loading, setLoading] = useState(false);
+  const [router, setRouter] = useState<RouterConfig | null>(null);
+  const [status, setStatus] = useState<RouterStatusResponse | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
-  const handleProvision = async () => {
-    Alert.alert(
-      'Confirm Configuration',
-      'This will provision the rest of configuration on the router, including Bridge, LAN, DHCP Server, DNS, NTP, Masquerade NAT, Hotspot Server, and TTL Anti-tethering rules. Do you want to proceed?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Proceed',
-          onPress: async () => {
-            try {
-              setLoading(true);
-              const response = await provisionRestOfConfigAPI();
-              Alert.alert('Success', response.message || 'Router successfully provisioned!');
-            } catch (err: any) {
-              console.error('Provisioning failed:', err);
-              Alert.alert('Error', err.message || 'Failed to provision configuration.');
-            } finally {
-              setLoading(false);
-            }
-          }
-        }
-      ]
-    );
+  // Form fields
+  const [name, setName] = useState('');
+  const [model, setModel] = useState('hap-ax3');
+  const [timezone, setTimezone] = useState('Africa/Khartoum');
+  const [wifiSsid, setWifiSsid] = useState('');
+  const [hotspotName, setHotspotName] = useState('');
+  const [cardLabel, setCardLabel] = useState('');
+
+  // Loading flags
+  const [savingInfo, setSavingInfo] = useState(false);
+  const [savingWifi, setSavingWifi] = useState(false);
+  const [savingBrand, setSavingBrand] = useState(false);
+  const [provServer, setProvServer] = useState(false);
+  const [provFiles, setProvFiles] = useState(false);
+  const [genScript, setGenScript] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [scriptText, setScriptText] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    try {
+      const cfg = await loadConfig();
+      if (cfg) {
+        setRouter(cfg);
+        setName(cfg.name || '');
+        setModel(cfg.model || 'hap-ax3');
+        setTimezone(cfg.timezone || 'Africa/Khartoum');
+        setWifiSsid(cfg.wifiName || '');
+        setHotspotName(cfg.hotspotWifiName || '');
+        setCardLabel(cfg.cardPrintLabel || '');
+      }
+      const st = await fetchRouterStatusAPI().catch(() => null);
+      if (st) {
+        setStatus(st);
+        if (st.timezone && !cfg?.timezone) setTimezone(st.timezone);
+        if (st.wifiName && !cfg?.wifiName) setWifiSsid(st.wifiName);
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleSaveInfo = async () => {
+    if (!router?.id) return;
+    try {
+      setSavingInfo(true);
+      await updateRouterProfileAPI(router.id, {
+        name: name.trim(),
+        model,
+        timezone: timezone.trim(),
+      });
+      Alert.alert('Saved', 'Router information updated successfully.');
+      await loadData();
+    } catch (e: any) {
+      Alert.alert('Save Failed', e?.message || 'Could not update router info.');
+    } finally {
+      setSavingInfo(false);
+    }
   };
 
+  const handleSaveWifi = async () => {
+    if (!router?.id || !wifiSsid.trim()) {
+      Alert.alert('Validation', 'Enter a Wi-Fi SSID.');
+      return;
+    }
+    try {
+      setSavingWifi(true);
+      await provisionWifiSSIDAPI(router.id, wifiSsid.trim());
+      await updateRouterProfileAPI(router.id, { wifiName: wifiSsid.trim() });
+      Alert.alert('Updated', 'Wi-Fi SSID provisioned on router.');
+      await loadData();
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to update Wi-Fi SSID.');
+    } finally {
+      setSavingWifi(false);
+    }
+  };
+
+  const handleSaveBranding = async () => {
+    if (!router?.id) return;
+    try {
+      setSavingBrand(true);
+      await updateRouterProfileAPI(router.id, {
+        useCustomHotspotName: Boolean(hotspotName.trim()),
+        hotspotWifiName: hotspotName.trim(),
+        useCustomPrintLabel: Boolean(cardLabel.trim()),
+        cardPrintLabel: cardLabel.trim(),
+      });
+      Alert.alert('Saved', 'Branding settings updated.');
+      await loadData();
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to save branding.');
+    } finally {
+      setSavingBrand(false);
+    }
+  };
+
+  const handleProvisionServer = () => {
+    if (!router?.id) return;
+    Alert.alert('Provision Hotspot Server', 'Configure the Hotspot Server on this MikroTik router?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Provision',
+        onPress: async () => {
+          try {
+            setProvServer(true);
+            const res = await provisionHotspotServerAPI(router.id!);
+            Alert.alert('Success', res?.message || 'Hotspot Server provisioned.');
+          } catch (e: any) {
+            Alert.alert('Error', e?.message || 'Failed to provision Hotspot Server.');
+          } finally {
+            setProvServer(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleProvisionFiles = async () => {
+    if (!router?.id) return;
+    const brand = hotspotName.trim() || wifiSsid.trim() || status?.wifiName || 'MikroTik Wi-Fi';
+    try {
+      setProvFiles(true);
+      const res = await provisionHotspotFilesAPI(router.id, { wifiName: brand });
+      if (res?.jobId) {
+        let done = false;
+        let attempts = 0;
+        while (!done && attempts < 45) {
+          await new Promise((r) => setTimeout(r, 2000));
+          attempts++;
+          const job = await fetchHotspotUploadJobStatusAPI(router.id, res.jobId);
+          if (job.status === 'completed') done = true;
+          else if (job.status === 'failed') throw new Error(job.error || 'Upload failed');
+        }
+      }
+      Alert.alert('Success', 'Hotspot portal files uploaded to router.');
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to upload hotspot files.');
+    } finally {
+      setProvFiles(false);
+    }
+  };
+
+  const handleGenerateScript = async () => {
+    if (!router?.id) return;
+    try {
+      setGenScript(true);
+      const res = await generateCloudScriptAPI({
+        id: router.id,
+        name: name.trim() || router.name || 'MikroTik',
+        model,
+        wifiName: wifiSsid.trim() || 'MIKMAN-WIFI',
+        user: router.user || 'admin',
+        timezone,
+      });
+      setScriptText(res?.script || '');
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to generate terminal script.');
+    } finally {
+      setGenScript(false);
+    }
+  };
+
+  const handleDeleteRouter = () => {
+    if (!router?.id) return;
+    Alert.alert('Delete Router', `Remove "${router.name || router.id}" from your account?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            setDeleting(true);
+            await deleteRouterProfileAPI(router.id!);
+            if (onRouterDeleted) onRouterDeleted();
+          } catch (e: any) {
+            Alert.alert('Delete Failed', e?.message || 'Could not delete router.');
+          } finally {
+            setDeleting(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const memTotal = status?.totalMemory ? Math.round(status.totalMemory / (1024 * 1024)) : null;
+  const memUsed =
+    status?.totalMemory && status?.freeMemory != null
+      ? Math.round((status.totalMemory - status.freeMemory) / (1024 * 1024))
+      : null;
+
   return (
-    <ScrollView contentContainerStyle={localStyles.scrollContainer} style={{ backgroundColor: colors.background }}>
-      <View style={[styles.card, localStyles.card]}>
-        <View style={localStyles.headerContainer}>
-          <View style={[localStyles.iconWrapper, { backgroundColor: 'rgba(99, 102, 241, 0.08)', borderColor: 'rgba(99, 102, 241, 0.2)' }]}>
-            <Ionicons name="cog-outline" size={32} color={colors.primary} />
-          </View>
-          <Text style={[localStyles.title, { color: colors.foreground }]}>Router Provisioning</Text>
-          <Text style={[localStyles.subtitle, { color: colors.textMuted }]}>
-            On-Demand Cloud Setup
-          </Text>
-        </View>
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.background }}
+      contentContainerStyle={local.container}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => { setRefreshing(true); loadData(); }}
+          tintColor={colors.primary}
+          colors={[colors.primary]}
+          progressBackgroundColor={colors.cardBg}
+        />
+      }
+    >
+      <PageHeaderCard
+        icon="settings-outline"
+        title="Router Settings"
+        subtitle="Hardware, Wi-Fi, branding & provisioning"
+      />
 
-        <View style={[localStyles.divider, { backgroundColor: colors.glassBorder }]} />
-
-        <Text style={[localStyles.infoText, { color: colors.foreground }]}>
-          Complete your router's setup by sending the local network configurations. This process is performed safely over the secure VPN tunnel.
-        </Text>
-
-        <View style={[localStyles.detailsCard, { backgroundColor: colors.inputBg, borderColor: colors.glassBorder }]}>
-          <Text style={[localStyles.detailsTitle, { color: colors.foreground }]}>What will be configured:</Text>
-          
-          <View style={localStyles.detailRow}>
-            <Ionicons name="checkmark-circle-outline" size={18} color="#10b981" />
-            <Text style={[localStyles.detailText, { color: colors.textMuted }]}>Bridge Interface & LAN IP Address</Text>
-          </View>
-          <View style={localStyles.detailRow}>
-            <Ionicons name="checkmark-circle-outline" size={18} color="#10b981" />
-            <Text style={[localStyles.detailText, { color: colors.textMuted }]}>IP Pool & DHCP Server Network Setup</Text>
-          </View>
-          <View style={localStyles.detailRow}>
-            <Ionicons name="checkmark-circle-outline" size={18} color="#10b981" />
-            <Text style={[localStyles.detailText, { color: colors.textMuted }]}>DNS Cache & SNTP Network Time client</Text>
-          </View>
-          <View style={localStyles.detailRow}>
-            <Ionicons name="checkmark-circle-outline" size={18} color="#10b981" />
-            <Text style={[localStyles.detailText, { color: colors.textMuted }]}>NAT Masquerade & Firewall Rules</Text>
-          </View>
-          <View style={localStyles.detailRow}>
-            <Ionicons name="checkmark-circle-outline" size={18} color="#10b981" />
-            <Text style={[localStyles.detailText, { color: colors.textMuted }]}>Hotspot Captive Portal Server & Profiles</Text>
-          </View>
-          <View style={localStyles.detailRow}>
-            <Ionicons name="checkmark-circle-outline" size={18} color="#10b981" />
-            <Text style={[localStyles.detailText, { color: colors.textMuted }]}>Tethering Prevention (TTL postrouting rules)</Text>
+      {/* Hardware Summary */}
+      {status?.online ? (
+        <View style={styles.card}>
+          <Text style={[local.sectionTitle, { color: colors.foreground }]}>Router Hardware</Text>
+          <View style={local.hwGrid}>
+            <HwStat label="Board" value={status.resources?.['board-name'] || 'MikroTik'} colors={colors} />
+            <HwStat label="RouterOS" value={status.resources?.version || '7.x'} colors={colors} />
+            <HwStat label="CPU" value={status.cpuLoad != null ? `${status.cpuLoad}%` : '—'} colors={colors} />
+            <HwStat label="RAM" value={memUsed != null && memTotal ? `${memUsed}/${memTotal}MB` : '—'} colors={colors} />
+            <HwStat label="Uptime" value={formatUptimeAPI(status.uptime)} colors={colors} />
+            <HwStat label="Temp" value={status.temperature != null ? `${status.temperature}°C` : '—'} colors={colors} />
           </View>
         </View>
+      ) : null}
+
+      {/* Router Info */}
+      <View style={styles.card}>
+        <Text style={[local.sectionTitle, { color: colors.foreground }]}>Router Information</Text>
+
+        <Text style={styles.label}>Router Name</Text>
+        <TextInput value={name} onChangeText={setName} style={styles.input} placeholderTextColor={colors.textMuted} />
+
+        <Text style={styles.label}>Hardware Model</Text>
+        <View style={local.modelGrid}>
+          {HARDWARE_MODELS.map((m) => {
+            const active = model === m.value;
+            return (
+              <TouchableOpacity
+                key={m.value}
+                onPress={() => setModel(m.value)}
+                style={[
+                  local.modelChip,
+                  { backgroundColor: active ? colors.primary : colors.slateBtnBg },
+                ]}
+              >
+                <Text style={{ color: colors.white, fontSize: fontSizes['2xs'], fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>{m.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <Text style={styles.label}>Timezone</Text>
+        <TextInput value={timezone} onChangeText={setTimezone} style={styles.input} placeholderTextColor={colors.textMuted} />
 
         <TouchableOpacity
-          style={[
-            styles.button,
-            localStyles.provisionButton,
-            { backgroundColor: colors.primary },
-            loading && styles.buttonDisabled
-          ]}
-          onPress={handleProvision}
-          disabled={loading}
-          activeOpacity={0.8}
+          disabled={savingInfo}
+          onPress={handleSaveInfo}
+          style={[styles.button, savingInfo && styles.buttonDisabled]}
         >
-          {loading ? (
-            <ActivityIndicator color="#ffffff" />
-          ) : (
-            <View style={localStyles.buttonContent}>
-              <Ionicons name="rocket-outline" size={20} color="#ffffff" />
-              <Text style={localStyles.buttonText}>
-                Provision Rest of Configuration
-              </Text>
-            </View>
+          {savingInfo ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>Save Router Info</Text>}
+        </TouchableOpacity>
+      </View>
+
+      {/* Wi-Fi SSID */}
+      <View style={styles.card}>
+        <Text style={[local.sectionTitle, { color: colors.foreground }]}>Wi-Fi SSID</Text>
+        <Text style={styles.label}>Broadcast Network Name</Text>
+        <TextInput value={wifiSsid} onChangeText={setWifiSsid} style={styles.input} placeholder="e.g. Cafe-WiFi" placeholderTextColor={colors.textMuted} />
+        <TouchableOpacity
+          disabled={savingWifi}
+          onPress={handleSaveWifi}
+          style={[styles.button, savingWifi && styles.buttonDisabled]}
+        >
+          {savingWifi ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>Update Wi-Fi SSID</Text>}
+        </TouchableOpacity>
+      </View>
+
+      {/* Branding */}
+      <View style={styles.card}>
+        <Text style={[local.sectionTitle, { color: colors.foreground }]}>Portal & Card Branding</Text>
+        <Text style={styles.label}>Hotspot Login Portal Title</Text>
+        <TextInput value={hotspotName} onChangeText={setHotspotName} style={styles.input} placeholder="Optional custom title" placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Printed Voucher Card Label</Text>
+        <TextInput value={cardLabel} onChangeText={setCardLabel} style={styles.input} placeholder="Optional print header" placeholderTextColor={colors.textMuted} />
+        <TouchableOpacity
+          disabled={savingBrand}
+          onPress={handleSaveBranding}
+          style={[styles.button, savingBrand && styles.buttonDisabled]}
+        >
+          {savingBrand ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>Save Branding</Text>}
+        </TouchableOpacity>
+      </View>
+
+      {/* Provisioning Tools */}
+      <View style={[styles.card, { gap: 10 }]}>
+        <Text style={[local.sectionTitle, { color: colors.foreground, marginBottom: 0 }]}>Provisioning Tools</Text>
+        <TouchableOpacity
+          disabled={provServer}
+          onPress={handleProvisionServer}
+          style={[styles.buttonSlate, provServer && styles.buttonDisabled]}
+        >
+          {provServer ? <ActivityIndicator color={colors.white} /> : (
+            <>
+              <Ionicons name="server-outline" size={16} color={colors.white} />
+              <Text style={styles.buttonText}>Provision Hotspot Server</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          disabled={provFiles}
+          onPress={handleProvisionFiles}
+          style={[styles.buttonSlate, provFiles && styles.buttonDisabled]}
+        >
+          {provFiles ? <ActivityIndicator color={colors.white} /> : (
+            <>
+              <Ionicons name="cloud-upload-outline" size={16} color={colors.white} />
+              <Text style={styles.buttonText}>Upload Hotspot Portal Files</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          disabled={genScript}
+          onPress={handleGenerateScript}
+          style={[styles.button, genScript && styles.buttonDisabled]}
+        >
+          {genScript ? <ActivityIndicator color={colors.white} /> : (
+            <>
+              <Ionicons name="terminal-outline" size={16} color={colors.white} />
+              <Text style={styles.buttonText}>View RouterOS Setup Script</Text>
+            </>
           )}
         </TouchableOpacity>
       </View>
+
+      {/* Danger Zone */}
+      <View style={[styles.card, { borderColor: colors.dangerBorderSubtle }]}>
+        <Text style={[local.sectionTitle, { color: colors.dangerText }]}>Danger Zone</Text>
+        <TouchableOpacity
+          disabled={deleting}
+          onPress={handleDeleteRouter}
+          style={[styles.buttonDanger, deleting && styles.buttonDisabled]}
+        >
+          {deleting ? <ActivityIndicator color={colors.white} /> : (
+            <>
+              <Ionicons name="trash-outline" size={16} color={colors.white} />
+              <Text style={styles.buttonText}>Delete Router</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {/* Script Drawer */}
+      <BottomDrawer
+        visible={Boolean(scriptText)}
+        onClose={() => setScriptText(null)}
+        title="RouterOS Terminal Script"
+        heightRatio={0.72}
+        footer={
+          <TouchableOpacity
+            onPress={async () => {
+              if (scriptText) {
+                await Clipboard.setStringAsync(scriptText);
+                Alert.alert('Copied', 'Script copied to clipboard.');
+              }
+            }}
+            style={[styles.button, local.drawerPrimaryBtn]}
+          >
+            <Ionicons name="copy-outline" size={16} color={colors.white} />
+            <Text style={styles.buttonText}>Copy Script</Text>
+          </TouchableOpacity>
+        }
+      >
+        <View style={[local.scriptBox, { backgroundColor: colors.inputBg, borderColor: colors.glassBorder }]}>
+          <Text style={{ fontFamily: 'monospace', fontSize: fontSizes['2xs'], color: colors.foreground }}>{scriptText}</Text>
+        </View>
+      </BottomDrawer>
     </ScrollView>
   );
 }
 
-const localStyles = StyleSheet.create({
-  scrollContainer: {
-    padding: 20,
+function HwStat({ label, value, colors }: { label: string; value: string; colors: any }) {
+  return (
+    <View style={{ width: '48%', paddingVertical: 4 }}>
+      <Text style={{ fontSize: fontSizes['3xs'], color: colors.textMuted, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>{label}</Text>
+      <Text style={{ fontSize: fontSizes.sm, color: colors.foreground, fontFamily: 'PlusJakartaSans-ExtraBold' , includeFontPadding: false}} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+const local = StyleSheet.create({
+  container: { padding: 12, paddingBottom: 32 },
+  refreshBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    flexGrow: 1,
   },
-  card: {
-    width: '100%',
-    maxWidth: 420,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 16,
-    elevation: 3,
-  },
-  headerContainer: {
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  iconWrapper: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+  sectionTitle: {
+    fontSize: fontSizes.base,
+    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
     marginBottom: 12,
   },
-  title: {
-    fontSize: 22,
-    fontWeight: '700',
-    textAlign: 'center',
+  hwGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+  modelGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
+  modelChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8 },
+  drawerPrimaryBtn: {
+    minHeight: 44,
   },
-  subtitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 4,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  divider: {
-    height: 1,
-    width: '100%',
-    marginVertical: 16,
-  },
-  infoText: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  detailsCard: {
-    width: '100%',
-    padding: 16,
-    borderRadius: 12,
+  scriptBox: {
+    borderRadius: 10,
     borderWidth: 1,
-    marginBottom: 24,
-  },
-  detailsTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginBottom: 12,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginVertical: 4,
-  },
-  detailText: {
-    fontSize: 13,
-  },
-  provisionButton: {
-    width: '100%',
-    height: 50,
-    justifyContent: 'center',
-    shadowColor: '#6366f1',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  buttonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  buttonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#ffffff',
+    padding: 12,
   },
 });

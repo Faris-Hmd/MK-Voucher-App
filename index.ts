@@ -1,3 +1,4 @@
+import 'react-native-url-polyfill/auto';
 import React from 'react';
 import { registerRootComponent } from 'expo';
 import { Text, TextInput, StyleSheet } from 'react-native';

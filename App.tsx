@@ -1,564 +1,749 @@
-import React from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { requireOptionalNativeModule } from 'expo';
 import { StatusBar } from 'expo-status-bar';
-import { View, TouchableOpacity, Text, StyleSheet, Modal, ActivityIndicator, ScrollView, TextInput, Alert } from 'react-native';
-import { useState, useEffect, useRef } from 'react';
-
-try {
-  const DevMenuPreferences = requireOptionalNativeModule('DevMenuPreferences');
-  DevMenuPreferences?.setPreferencesAsync({
-    showFloatingActionButton: false,
-  });
-} catch (e) {
-  // Ignored in non-dev builds
-}
-
+import {
+  View,
+  TouchableOpacity,
+  Text,
+  StyleSheet,
+  Modal,
+  ActivityIndicator,
+  ScrollView,
+  Alert,
+  Image,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ThemeProvider, useTheme } from './src/ThemeContext';
-import { fetchRouterStatusAPI, RouterStatusResponse, formatUptimeAPI, setServerUrl } from './src/api';
-import {
-  loadConfig,
-  saveConfig,
-  saveSavedRouters,
-  loadSavedRouters,
-  syncSavedRoutersToFirestore,
-  loadSavedRoutersFromFirestore,
-  loadServerUrl,
-  RouterConfig
-} from './src/store';
-
+import PagerView from 'react-native-pager-view';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
   useFonts,
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
-  PlusJakartaSans_800ExtraBold
+  PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 
-import GenerateScreen from './src/screens/GenerateScreen';
-import ListScreen from './src/screens/ListScreen';
-import UsersScreen from './src/screens/UsersScreen';
+import { ThemeProvider, useTheme } from './src/ThemeContext';
+import { darkColors, fontSizes } from './src/theme';
+import {
+  fetchRouterStatusAPI,
+  fetchRouterProfilesWithUserAPI,
+  registerUserAPI,
+  setSupabaseIdToken,
+  RouterStatusResponse,
+  formatUptimeAPI,
+  setServerUrl,
+  UserData,
+} from './src/api';
+import {
+  saveConfig,
+  saveSavedRouters,
+  loadSavedRouters,
+  loadServerUrl,
+  RouterConfig,
+} from './src/store';
+import { supabase } from './src/lib/supabase';
+import { cleanDisplayName, getRouterAsset } from './src/lib/helpers';
+
+import BrandLogo from './src/components/BrandLogo';
+import DashboardScreen, { RouterTabKey } from './src/screens/DashboardScreen';
+import VouchersScreen from './src/screens/VouchersScreen';
 import VoucherProfilesScreen from './src/screens/VoucherProfilesScreen';
+import RevenueScreen from './src/screens/RevenueScreen';
+import UsersScreen from './src/screens/UsersScreen';
+import RouterSettingsScreen from './src/screens/RouterSettingsScreen';
+import DevicesScreen from './src/screens/DevicesScreen';
+import AccountScreen from './src/screens/AccountScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import PendingScreen from './src/screens/PendingScreen';
 import RouterSelectionScreen from './src/screens/RouterSelectionScreen';
-import RouterSettingsScreen from './src/screens/RouterSettingsScreen';
-import RevenueScreen from './src/screens/RevenueScreen';
 
-import PagerView from 'react-native-pager-view';
-import { getAuth, onAuthStateChanged, FirebaseAuthTypes } from '@react-native-firebase/auth';
+try {
+  const DevMenuPreferences = requireOptionalNativeModule('DevMenuPreferences');
+  DevMenuPreferences?.setPreferencesAsync({
+    showFloatingActionButton: false,
+  });
+} catch {}
 
-import { getFirestore, doc, onSnapshot, setDoc, serverTimestamp } from '@react-native-firebase/firestore';
-
-type Tab = 'generate' | 'profiles' | 'list' | 'revenue' | 'users' | 'settings';
-
-const tabs: { key: Tab; label: string; icon: string }[] = [
-  { key: 'generate', label: 'Vouchers', icon: 'ticket-outline' },
-  { key: 'profiles', label: 'Profiles', icon: 'server-outline' },
-  { key: 'list', label: 'Batch', icon: 'layers-outline' },
-  { key: 'revenue', label: 'Revenue', icon: 'cash-outline' },
+const TABS: Array<{ key: RouterTabKey; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
+  { key: 'home', label: 'Home', icon: 'grid-outline' },
+  { key: 'vouchers', label: 'Vouchers', icon: 'ticket-outline' },
+  { key: 'profiles', label: 'Profiles', icon: 'layers-outline' },
+  { key: 'revenue', label: 'Revenue', icon: 'trending-up-outline' },
   { key: 'users', label: 'Users', icon: 'people-outline' },
-  { key: 'settings', label: 'Settings', icon: 'cog-outline' },
+  { key: 'settings', label: 'Settings', icon: 'settings-outline' },
 ];
 
-const TAB_TITLES: Record<Tab, string> = {
-  generate: 'Vouchers',
+const TAB_TITLES: Record<RouterTabKey, string> = {
+  home: 'Home',
+  vouchers: 'Vouchers',
   profiles: 'Profiles',
-  list: 'Batch & Print',
-  revenue: 'Revenue Stats',
+  revenue: 'Revenue',
   users: 'Users',
-  settings: 'Router Settings',
+  settings: 'Settings',
 };
 
+interface UserContextType {
+  userData: UserData | null;
+  userEmail: string | null;
+}
+
+const UserContext = React.createContext<UserContextType>({ userData: null, userEmail: null });
+export const useUser = () => React.useContext(UserContext);
+
 function AppInner() {
-  const [activeTab, setActiveTab] = useState<Tab>('generate');
-  const [isConnected, setIsConnected] = useState<boolean | null>(null);
-  const [isRouterConnected, setIsRouterConnected] = useState<boolean>(false);
+  const { userData, userEmail } = useUser();
+  const { mode, colors, toggleTheme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const pagerRef = useRef<PagerView>(null);
+
+  const [activeTab, setActiveTab] = useState<RouterTabKey>('home');
+  const [overlayPage, setOverlayPage] = useState<'none' | 'account' | 'devices'>('none');
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+
+  const [isRouterConnected, setIsRouterConnected] = useState(false);
   const [activeRouter, setActiveRouter] = useState<RouterConfig | null>(null);
   const [savedRouters, setSavedRouters] = useState<RouterConfig[]>([]);
-  const [isAutoConnecting, setIsAutoConnecting] = useState<boolean>(true);
-  const [resources, setResources] = useState<any>(null);
-  const [health, setHealth] = useState<any>(null);
-  const [onlineCount, setOnlineCount] = useState<number>(0);
+  const [isInitialLoading, setIsInitialLoading] = useState(true);
+  const [routerStatus, setRouterStatus] = useState<RouterStatusResponse | null>(null);
 
-  const checkInterval = useRef<any>(null);
-  const pagerRef = useRef<PagerView>(null);
-  const insets = useSafeAreaInsets();
-  const { mode, colors } = useTheme();
-
-  // Load list and auto-connect on mount
   useEffect(() => {
     (async () => {
-      // 1. Load local saved routers
       const localRouters = await loadSavedRouters();
       setSavedRouters(localRouters);
 
-      // Load saved server URL
       const savedServerUrl = await loadServerUrl();
-      if (savedServerUrl) {
-        if (savedServerUrl.includes('187.127.234.201')) {
-          setServerUrl('https://187-127-234-201.nip.io');
-        } else {
-          setServerUrl(savedServerUrl); // Set saved server URL
-        }
+      if (savedServerUrl && !savedServerUrl.includes('187.127.234.201') && !savedServerUrl.includes('nip.io')) {
+        setServerUrl(savedServerUrl);
       }
 
-      // 2. Load Firestore saved routers
-      const email = getAuth().currentUser?.email;
-      if (email) {
-        try {
-          const fbRouters = await loadSavedRoutersFromFirestore(email);
-          if (fbRouters) {
-            if (fbRouters.length > 0) {
-              setSavedRouters(fbRouters);
-              await saveSavedRouters(fbRouters);
-            } else if (localRouters.length > 0) {
-              await syncSavedRoutersToFirestore(email, localRouters);
-            }
-          }
-        } catch (err) {
-          console.warn('Failed to sync saved routers with Firestore:', err);
+      try {
+        const { profiles } = await fetchRouterProfilesWithUserAPI();
+        if (profiles && profiles.length > 0) {
+          setSavedRouters(profiles);
+          await saveSavedRouters(profiles);
         }
+      } catch (err) {
+        console.warn('Failed to fetch saved routers:', err);
       }
 
-      setIsAutoConnecting(false);
+      setIsInitialLoading(false);
     })();
   }, []);
 
-  // Set up periodic connection & status checking
-  useEffect(() => {
-    if (isRouterConnected) {
-      checkStatus();
-      checkInterval.current = setInterval(checkStatus, 60000);
-      return () => clearInterval(checkInterval.current);
-    }
-  }, [isRouterConnected, activeRouter?.id]);
-
-  useEffect(() => {
-    if (isRouterConnected) {
-      checkStatus();
-    }
-  }, [activeTab]);
-
-  const checkStatus = async () => {
-    if (!isRouterConnected || !activeRouter) return;
+  const refreshStatus = useCallback(async () => {
+    if (!activeRouter) return;
     try {
-      const data = await fetchRouterStatusAPI();
-      setIsConnected(data.online);
-      if (data.online) {
-        setResources(data.resources);
-        setHealth(data.health);
-        setOnlineCount(data.activeUsers);
-      } else {
-        setResources(null);
-        setHealth(null);
-        setOnlineCount(0);
-      }
-    } catch (e) {
-      setIsConnected(false);
-      setResources(null);
-      setHealth(null);
-      setOnlineCount(0);
+      const data = await fetchRouterStatusAPI(activeRouter.id);
+      setRouterStatus(data);
+    } catch {
+      setRouterStatus({ online: false, status: 'offline', resources: null, health: null, activeUsers: 0 });
     }
-  };
+  }, [activeRouter]);
+
+  useEffect(() => {
+    if (!isRouterConnected || !activeRouter) return;
+    refreshStatus();
+    const interval = setInterval(refreshStatus, 20000);
+    return () => clearInterval(interval);
+  }, [isRouterConnected, activeRouter, refreshStatus]);
 
   const updateSavedRouters = async (routers: RouterConfig[]) => {
     setSavedRouters(routers);
     await saveSavedRouters(routers);
-    const email = getAuth().currentUser?.email;
-    if (email) {
-      await syncSavedRoutersToFirestore(email, routers);
-    }
   };
 
-  const connectRouter = async (router: RouterConfig, useVpn: boolean, checkAborted?: () => boolean): Promise<boolean> => {
-    if (checkAborted && checkAborted()) return false;
-
-    // Write to current config storage
-    const targetConfig = { ...router, useVpn };
+  const connectRouter = async (router: RouterConfig, useVpn: boolean): Promise<boolean> => {
+    const targetConfig = { ...router, useVpn, isCloudManaged: true };
     await saveConfig(targetConfig);
     setActiveRouter(targetConfig);
+    setRouterStatus(null);
+    setOverlayPage('none');
+    setActiveTab('home');
+    setIsRouterConnected(true);
 
-    // Clear stale data from any previously connected router
-    setResources(null);
-    setHealth(null);
-    setOnlineCount(0);
-    setIsConnected(null);
-
-    let verifySuccess = false;
-    let statusData: RouterStatusResponse | null = null;
-
-    if (router.isCloudManaged) {
-      // For cloud-managed routers the server proxy handles connectivity.
-      // We trust the server's status directly — one attempt only, no retries.
-      try {
-        if (checkAborted && checkAborted()) return false;
-        const data = await fetchRouterStatusAPI();
-        // Accept either online or offline — we still allow connecting to a
-        // cloud-managed router so the user can see live status once inside.
-        verifySuccess = true;
-        statusData = data.online ? data : { online: false, resources: null, health: null, activeUsers: 0 };
-      } catch (e) {
-        // Even if the status call fails, allow the connection attempt for cloud routers
-        verifySuccess = true;
-        statusData = { online: false, resources: null, health: null, activeUsers: 0 };
-      }
-    } else {
-      // For local / VPN routers verify connectivity (retry up to 3 times for VPN tunnel establishment)
-      const maxRetries = useVpn ? 3 : 1;
-      for (let attempt = 1; attempt <= maxRetries; attempt++) {
-        if (checkAborted && checkAborted()) return false;
-        try {
-          const data = await fetchRouterStatusAPI();
-          if (data.online) {
-            verifySuccess = true;
-            statusData = data;
-            break;
-          }
-        } catch (e) {
-          // Ignored, we retry
-        }
-        if (attempt < maxRetries) {
-          for (let delay = 0; delay < 2000; delay += 200) {
-            if (checkAborted && checkAborted()) return false;
-            await new Promise(r => setTimeout(r, 200));
-          }
-        }
-      }
+    try {
+      const data = await fetchRouterStatusAPI(targetConfig.id);
+      setRouterStatus(data);
+    } catch {
+      setRouterStatus({ online: false, status: 'offline', resources: null, health: null, activeUsers: 0 });
     }
 
-    if (checkAborted && checkAborted()) return false;
-
-    if (verifySuccess) {
-      setIsConnected(statusData?.online ?? false);
-      setIsRouterConnected(true);
-      setIsAutoConnecting(false);
-
-      if (statusData?.online) {
-        setResources(statusData.resources);
-        setHealth(statusData.health);
-        setOnlineCount(statusData.activeUsers);
-      }
-      // For cloud routers that showed offline at connect time,
-      // checkStatus will be triggered automatically by isRouterConnected
-      // becoming true and will populate resources as soon as it succeeds.
-
-      // Sync choice back to the saved routers list
-      setSavedRouters(prev => {
-        const updatedList = prev.map(r => r.id === router.id ? { ...r, useVpn } : r);
-        saveSavedRouters(updatedList);
-        const email = getAuth().currentUser?.email;
-        if (email) {
-          syncSavedRoutersToFirestore(email, updatedList);
-        }
-        return updatedList;
-      });
-      return true;
-    } else {
-      setIsConnected(false);
-      setIsRouterConnected(false);
-      return false;
-    }
+    return true;
   };
 
   const disconnectRouter = async () => {
-    await saveConfig(null as any);
+    await saveConfig(null);
     setActiveRouter(null);
-    setIsConnected(false);
+    setRouterStatus(null);
     setIsRouterConnected(false);
-    setResources(null);
-    setHealth(null);
-    setOnlineCount(0);
+    setOverlayPage('none');
   };
 
-  const getTemperature = () => {
-    if (!health) return null;
-    if (Array.isArray(health)) {
-      const t = health.find(i => i.name === 'temperature' || i.name === 'cpu-temperature');
-      return t ? t.value : null;
-    }
-    return health.temperature || health['cpu-temperature'];
+  const handleNavigateTab = (tab: RouterTabKey) => {
+    setOverlayPage('none');
+    setActiveTab(tab);
+    const idx = TABS.findIndex((t) => t.key === tab);
+    if (idx >= 0) pagerRef.current?.setPage(idx);
   };
 
-  const handleTabPress = (key: Tab, index: number) => {
-    setActiveTab(key);
-    pagerRef.current?.setPage(index);
+  const handleSignOut = () => {
+    setMenuOpen(false);
+    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign Out',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await GoogleSignin.signOut().catch(() => {});
+            await supabase.auth.signOut();
+          } catch {}
+        },
+      },
+    ]);
   };
 
-  const handlePageSelected = (e: any) => {
-    const index = e.nativeEvent.position;
-    setActiveTab(tabs[index].key);
-  };
+  const headerSubtitle =
+    overlayPage === 'account'
+      ? 'Account'
+      : overlayPage === 'devices'
+      ? 'Devices'
+      : !isRouterConnected
+      ? 'Home'
+      : TAB_TITLES[activeTab];
 
-  // Render Gate 1: Auto-connecting Screen
-  if (isAutoConnecting) {
+  const userInitial = (userData?.name || userEmail || 'U').charAt(0).toUpperCase();
+  const isOnline = Boolean(routerStatus?.online || routerStatus?.status === 'online');
+  const routerDisplayName = cleanDisplayName(activeRouter?.name || activeRouter?.wifiName, 'MikroTik');
+
+  if (isInitialLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', gap: 15 }}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '700' }}>Loading your router configurations...</Text>
+      <View style={[local.centered, { backgroundColor: colors.background }]}>
+        <BrandLogo size={54} iconSize={28} />
+        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 18 }} />
+        <Text style={{ color: colors.textMuted, fontSize: fontSizes.xs, marginTop: 10 }}>Loading routers...</Text>
       </View>
     );
   }
 
-  // Render Gate 2: Welcome / Router Selection Screen
-  if (!isRouterConnected) {
-    return (
-      <RouterSelectionScreen
-        userEmail={getAuth().currentUser?.displayName || getAuth().currentUser?.email || undefined}
-        savedRouters={savedRouters}
-        onUpdateSavedRouters={updateSavedRouters}
-        onConnectRouter={connectRouter}
-      />
-    );
-  }
-
-  // Render Gate 3: App Inner management view
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
 
-      {/* Header */}
-      <View style={[styles.header, { borderBottomWidth: 0, paddingBottom: 4 }]}>
-        {/* Left Side: Logo & Page Name */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{
-            width: 36,
-            height: 36,
-            borderRadius: 8,
-            backgroundColor: colors.primary,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}>
-            <Ionicons name="ticket" size={20} color="#fff" />
-          </View>
-          <View style={{ justifyContent: 'center' }}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: colors.foreground, letterSpacing: -0.3 }}>{TAB_TITLES[activeTab]}</Text>
-          </View>
+      {/* ─── Global Top Header (matches mikman-app Header.tsx) ─── */}
+      <View
+        style={[
+          local.appHeader,
+          { backgroundColor: colors.headerBg, borderBottomColor: colors.glassBorder },
+        ]}
+      >
+        <View style={local.headerLeft}>
+          <TouchableOpacity onPress={() => setMenuOpen(true)} style={local.headerIconBtn}>
+            <Ionicons name="menu" size={22} color={colors.foreground} />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={disconnectRouter} activeOpacity={0.75}>
+            <BrandLogo size={32} iconSize={17} showText textTitle="MIKMAN" subtitle={headerSubtitle} />
+          </TouchableOpacity>
         </View>
 
-        {/* Right Side: Active Profile Name, Status Dot & Switch router button */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <View style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 6,
-            paddingHorizontal: 8,
-            paddingVertical: 5,
-            borderRadius: 8,
-            backgroundColor: colors.cardBg,
-            borderWidth: 1.2,
-            borderColor: colors.glassBorder
-          }}>
-            <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: isConnected ? '#22c55e' : '#ef4444' }} />
-            <Text style={{ fontSize: 11, color: colors.foreground, fontWeight: '600', maxWidth: 85 }} numberOfLines={1}>
-              {activeRouter ? (activeRouter.name || activeRouter.ip) : 'Router'}
-            </Text>
-          </View>
-
+        <View style={local.headerRight}>
+          <TouchableOpacity onPress={toggleTheme} style={local.headerIconBtn}>
+            <Ionicons
+              name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'}
+              size={20}
+              color={colors.primaryText}
+            />
+          </TouchableOpacity>
           <TouchableOpacity
-            onPress={disconnectRouter}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 4,
-              paddingHorizontal: 8,
-              paddingVertical: 5,
-              borderRadius: 8,
-              backgroundColor: colors.primary + '15',
-              borderWidth: 1.2,
-              borderColor: colors.primary,
-            }}
-            activeOpacity={0.7}
+            onPress={() => setOverlayPage(overlayPage === 'account' ? 'none' : 'account')}
+            style={[local.avatarBtn, { backgroundColor: colors.primaryBgSubtle }]}
           >
-            <Ionicons name="swap-horizontal" size={12} color={colors.primary} />
-            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>Switch</Text>
+            <Text style={{ color: colors.primaryText, fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-ExtraBold' , includeFontPadding: false}}>
+              {userInitial}
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Status Line */}
-      {isConnected && resources ? (
-        <View style={{ paddingHorizontal: 20, paddingTop: 2, paddingBottom: 10 }}>
-          {/* Bottom Line: Status info chips (RAM, CPU, Uptime, Temp) */}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingLeft: 0 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-              <Ionicons name="hardware-chip-outline" size={11} color={colors.textMuted} />
-              <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                RAM: <Text style={{ color: colors.foreground }}>{Math.round((parseInt(resources['total-memory']) - parseInt(resources['free-memory'])) / (1024 * 1024))}/{Math.round(parseInt(resources['total-memory']) / (1024 * 1024))}MB</Text>
-              </Text>
-            </View>
+      {/* ─── Router Status & Switcher Sub-Header (matches RouterStatusHeader.tsx) ─── */}
+      {isRouterConnected && overlayPage !== 'account' ? (
+        <View
+          style={[
+            local.statusHeader,
+            { backgroundColor: colors.cardBg, borderBottomColor: colors.glassBorder },
+          ]}
+        >
+          <TouchableOpacity
+            onPress={() => setSwitcherOpen(true)}
+            activeOpacity={0.75}
+            style={[
+              local.switcherBtn,
+              { backgroundColor: colors.primaryBgSubtle, borderColor: 'transparent' },
+            ]}
+          >
+            <Image source={getRouterAsset(activeRouter)!} style={{ width: 16, height: 16 }} resizeMode="contain" />
+            <Text style={[local.switcherText, { color: colors.foreground }]} numberOfLines={1}>
+              {routerDisplayName}
+            </Text>
+            <View
+              style={[
+                local.statusDot,
+                { backgroundColor: routerStatus == null ? colors.warning : isOnline ? colors.success : colors.danger },
+              ]}
+            />
+            <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
+          </TouchableOpacity>
 
-            {resources['cpu-load'] !== undefined && resources['cpu-load'] !== null && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={{ flex: 1 }}
+            contentContainerStyle={local.telemetryStrip}
+          >
+            {isOnline && routerStatus ? (
               <>
-                <Text style={{ fontSize: 11, color: colors.glassBorder }}>|</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                  <Ionicons name="pulse-outline" size={11} color={colors.textMuted} />
-                  <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                    CPU: <Text style={{ color: colors.foreground }}>{resources['cpu-load']}%</Text>
+                <View style={local.telemetryItem}>
+                  <Ionicons name="people-outline" size={11} color={colors.primaryText} />
+                  <Text style={[local.telemetryText, { color: colors.foreground }]}>
+                    {routerStatus.activeUsers ?? 0}
                   </Text>
                 </View>
+                {routerStatus.cpuLoad != null ? (
+                  <View style={local.telemetryItem}>
+                    <Ionicons name="hardware-chip-outline" size={11} color={colors.warningText} />
+                    <Text style={[local.telemetryText, { color: colors.foreground }]}>
+                      {routerStatus.cpuLoad}%
+                    </Text>
+                  </View>
+                ) : null}
+                {routerStatus.uptime ? (
+                  <View style={local.telemetryItem}>
+                    <Ionicons name="time-outline" size={11} color={colors.successText} />
+                    <Text style={[local.telemetryText, { color: colors.foreground }]}>
+                      {formatUptimeAPI(routerStatus.uptime)}
+                    </Text>
+                  </View>
+                ) : null}
+                {routerStatus.temperature != null ? (
+                  <View style={local.telemetryItem}>
+                    <Ionicons name="thermometer-outline" size={11} color={colors.dangerText} />
+                    <Text style={[local.telemetryText, { color: colors.foreground }]}>
+                      {routerStatus.temperature}°C
+                    </Text>
+                  </View>
+                ) : null}
               </>
-            )}
-
-            <Text style={{ fontSize: 11, color: colors.glassBorder }}>|</Text>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-              <Ionicons name="time-outline" size={11} color={colors.textMuted} />
-              <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                <Text style={{ color: colors.foreground }}>{formatUptimeAPI(resources['uptime'])}</Text>
+            ) : (
+              <Text style={{ fontSize: fontSizes['3xs'], fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false, color: colors.textMuted }}>
+                {routerStatus == null ? 'Connecting...' : 'Offline'}
               </Text>
-            </View>
-
-            {getTemperature() !== null && getTemperature() !== undefined && (
-              <>
-                <Text style={{ fontSize: 11, color: colors.glassBorder }}>|</Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                  <Ionicons name="thermometer-outline" size={11} color={colors.textMuted} />
-                  <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                    <Text style={{ color: colors.foreground }}>{getTemperature()}°C</Text>
-                  </Text>
-                </View>
-              </>
             )}
-          </View>
+          </ScrollView>
         </View>
       ) : null}
 
-      {/* Swipeable Main content */}
-      <PagerView
-        ref={pagerRef}
-        style={{ flex: 1 }}
-        initialPage={0}
-        onPageSelected={handlePageSelected}
-      >
-        <View key="1"><GenerateScreen /></View>
-        <View key="2"><VoucherProfilesScreen /></View>
-        <View key="3"><ListScreen /></View>
-        <View key="4"><RevenueScreen /></View>
-        <View key="5"><UsersScreen /></View>
-        <View key="6"><RouterSettingsScreen /></View>
-      </PagerView>
-
-      {/* Bottom Navigation Bar */}
-      <View style={[styles.bottomBar, {
-        backgroundColor: colors.background,
-        borderTopColor: colors.glassBorder,
-        paddingBottom: insets.bottom + 8,
-      }]}>
-        {tabs.map((tab, index) => {
-          const active = activeTab === tab.key;
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              style={styles.tabButton}
-              onPress={() => handleTabPress(tab.key, index)}
-              activeOpacity={0.65}
-            >
-              <View style={{ paddingVertical: 4, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons
-                  name={tab.icon as any}
-                  size={20}
-                  color={active ? colors.primary : colors.textMuted}
-                />
-              </View>
-              <Text style={[styles.tabText, {
-                color: active ? colors.primary : colors.textMuted,
-                fontWeight: active ? '600' : '400',
-                fontSize: 10,
-              }]}>
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+      {/* ─── Main Viewport ─── */}
+      <View style={{ flex: 1 }}>
+        {overlayPage === 'account' ? (
+          <AccountScreen
+            userEmail={userEmail}
+            userData={userData}
+            onBack={() => setOverlayPage('none')}
+          />
+        ) : overlayPage === 'devices' && isRouterConnected ? (
+          <DevicesScreen
+            key={activeRouter?.id || activeRouter?.name || 'devices'}
+            onBack={() => setOverlayPage('none')}
+          />
+        ) : !isRouterConnected ? (
+          <RouterSelectionScreen
+            userEmail={userEmail || userData?.email || undefined}
+            userData={userData}
+            savedRouters={savedRouters}
+            onUpdateSavedRouters={updateSavedRouters}
+            onConnectRouter={connectRouter}
+            onOpenAccount={() => setOverlayPage('account')}
+          />
+        ) : (
+          <PagerView
+            key={activeRouter?.id || activeRouter?.name || 'router'}
+            ref={pagerRef}
+            style={{ flex: 1 }}
+            initialPage={0}
+            onPageSelected={(e) => setActiveTab(TABS[e.nativeEvent.position].key)}
+          >
+            <View key="home" style={{ flex: 1 }}>
+              <DashboardScreen
+                router={activeRouter}
+                status={routerStatus}
+                onRefresh={refreshStatus}
+                onNavigateTab={handleNavigateTab}
+                onOpenDevices={() => setOverlayPage('devices')}
+              />
+            </View>
+            <View key="vouchers" style={{ flex: 1 }}>
+              <VouchersScreen />
+            </View>
+            <View key="profiles" style={{ flex: 1 }}>
+              <VoucherProfilesScreen />
+            </View>
+            <View key="revenue" style={{ flex: 1 }}>
+              <RevenueScreen />
+            </View>
+            <View key="users" style={{ flex: 1 }}>
+              <UsersScreen />
+            </View>
+            <View key="settings" style={{ flex: 1 }}>
+              <RouterSettingsScreen onRouterDeleted={disconnectRouter} />
+            </View>
+          </PagerView>
+        )}
       </View>
+
+      {/* ─── Bottom Navigation Bar (only inside router, matches BottomNavBar.tsx) ─── */}
+      {isRouterConnected && overlayPage === 'none' ? (
+        <View
+          style={[
+            local.bottomBar,
+            {
+              backgroundColor: colors.headerBg,
+              borderTopColor: colors.glassBorder,
+              paddingBottom: Math.max(8, insets.bottom),
+            },
+          ]}
+        >
+          {TABS.map((tab, index) => {
+            const active = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={local.tabBtn}
+                onPress={() => {
+                  setActiveTab(tab.key);
+                  pagerRef.current?.setPage(index);
+                }}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name={tab.icon}
+                  size={19}
+                  color={active ? colors.primaryText : colors.textMuted}
+                />
+                <Text
+                  style={[
+                    local.tabText,
+                    {
+                      color: active ? colors.primaryText : colors.textMuted,
+                      fontFamily: active ? 'PlusJakartaSans-Bold' : 'PlusJakartaSans-Medium', includeFontPadding: false,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      ) : null}
+
+      {/* ─── Slide-out Navigation Drawer (matches Sidebar.tsx) ─── */}
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <View style={[local.drawerOverlay, { backgroundColor: colors.modalOverlay }]}>
+          <View
+            style={[
+              local.drawerSheet,
+              {
+                backgroundColor: colors.modalBg,
+                borderRightColor: colors.glassBorder,
+                paddingTop: insets.top + 12,
+                paddingBottom: insets.bottom + 16,
+              },
+            ]}
+          >
+            <View style={local.drawerHeader}>
+              <BrandLogo size={34} iconSize={18} showText textTitle="MIKMAN" subtitle="Menu" />
+              <TouchableOpacity onPress={() => setMenuOpen(false)}>
+                <Ionicons name="close" size={22} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+              {/* Account Card */}
+              <TouchableOpacity
+                onPress={() => {
+                  setMenuOpen(false);
+                  setOverlayPage('account');
+                }}
+                style={[local.drawerAccount, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+              >
+                <View style={[local.avatarBtn, { backgroundColor: colors.primaryBgSubtle }]}>
+                  <Text style={{ color: colors.primaryText, fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false, fontSize: fontSizes.sm }}>{userInitial}</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ color: colors.foreground, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, fontSize: fontSizes.sm }} numberOfLines={1}>
+                    {userData?.name || userEmail?.split('@')[0] || 'Account'}
+                  </Text>
+                  <Text style={{ color: colors.textMuted, fontSize: fontSizes['2xs'] }} numberOfLines={1}>
+                    {userEmail}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+              </TouchableOpacity>
+
+              <DrawerLink
+                icon="home-outline"
+                label="All Routers"
+                active={!isRouterConnected && overlayPage === 'none'}
+                onPress={() => {
+                  setMenuOpen(false);
+                  disconnectRouter();
+                }}
+                colors={colors}
+              />
+              <DrawerLink
+                icon="person-outline"
+                label="Account Details"
+                active={overlayPage === 'account'}
+                onPress={() => {
+                  setMenuOpen(false);
+                  setOverlayPage('account');
+                }}
+                colors={colors}
+              />
+
+              {isRouterConnected ? (
+                <>
+                  <View style={[local.drawerDivider, { backgroundColor: colors.glassBorder }]} />
+                  <Text style={[local.drawerSectionLabel, { color: colors.textMuted }]}>ROUTER TOOLS</Text>
+                  {TABS.map((tab) => (
+                    <DrawerLink
+                      key={tab.key}
+                      icon={tab.icon}
+                      label={TAB_TITLES[tab.key]}
+                      active={overlayPage === 'none' && activeTab === tab.key}
+                      onPress={() => {
+                        setMenuOpen(false);
+                        handleNavigateTab(tab.key);
+                      }}
+                      colors={colors}
+                    />
+                  ))}
+                  <DrawerLink
+                    icon="radio-outline"
+                    label="Devices & APs"
+                    active={overlayPage === 'devices'}
+                    onPress={() => {
+                      setMenuOpen(false);
+                      setOverlayPage('devices');
+                    }}
+                    colors={colors}
+                  />
+                </>
+              ) : null}
+            </ScrollView>
+
+            <View style={[local.drawerFooter, { borderTopColor: colors.glassBorder }]}>
+              <TouchableOpacity
+                onPress={toggleTheme}
+                style={[local.drawerFooterBtn, { backgroundColor: colors.slateBtnBg }]}
+              >
+                <Ionicons name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'} size={17} color={colors.white} />
+                <Text style={{ color: colors.white, fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
+                  {mode === 'dark' ? 'Light' : 'Dark'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleSignOut}
+                style={[local.drawerFooterBtn, { backgroundColor: colors.danger }]}
+              >
+                <Ionicons name="log-out-outline" size={17} color={colors.white} />
+                <Text style={{ color: colors.white, fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>Sign Out</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setMenuOpen(false)} />
+        </View>
+      </Modal>
+
+      {/* ─── Router Switcher Modal ─── */}
+      <Modal visible={switcherOpen} transparent animationType="fade" onRequestClose={() => setSwitcherOpen(false)}>
+        <TouchableOpacity
+          style={[local.switcherOverlay, { backgroundColor: colors.modalOverlay }]}
+          activeOpacity={1}
+          onPress={() => setSwitcherOpen(false)}
+        >
+          <View style={[local.switcherCard, { backgroundColor: colors.modalBg, borderColor: colors.glassBorder }]}>
+            <Text style={[local.switcherTitle, { color: colors.textMuted }]}>SWITCH ROUTER</Text>
+            <ScrollView style={{ maxHeight: 280 }}>
+              {savedRouters.map((r) => {
+                const isCurrent = r.id === activeRouter?.id;
+                return (
+                  <TouchableOpacity
+                    key={r.id || r.name}
+                    onPress={() => {
+                      setSwitcherOpen(false);
+                      if (!isCurrent) connectRouter(r, false);
+                    }}
+                    style={[
+                      local.switcherItem,
+                      isCurrent && { backgroundColor: colors.primaryBgSubtle },
+                    ]}
+                  >
+                    <Image source={getRouterAsset(r)!} style={{ width: 18, height: 18 }} resizeMode="contain" />
+                    <Text style={{ flex: 1, color: colors.foreground, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, fontSize: fontSizes.sm }} numberOfLines={1}>
+                      {r.name || r.id}
+                    </Text>
+                    {isCurrent ? <Ionicons name="checkmark" size={16} color={colors.primaryText} /> : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+            <TouchableOpacity
+              onPress={() => {
+                setSwitcherOpen(false);
+                disconnectRouter();
+              }}
+              style={[local.allRoutersBtn, { borderTopColor: colors.glassBorder }]}
+            >
+              <Ionicons name="grid-outline" size={14} color={colors.textMuted} />
+              <Text style={{ color: colors.textMuted, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, fontSize: fontSizes.xs }}>All Routers</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
+  );
+}
+
+function DrawerLink({
+  icon,
+  label,
+  active,
+  onPress,
+  colors,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  colors: any;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      style={[
+        local.drawerLink,
+        active && { backgroundColor: colors.primaryBgSubtle },
+      ]}
+    >
+      <Ionicons name={icon} size={18} color={active ? colors.primaryText : colors.textMuted} />
+      <Text
+        style={{
+          color: active ? colors.primaryText : colors.foreground,
+          fontSize: fontSizes.sm,
+          fontFamily: active ? 'PlusJakartaSans-ExtraBold' : 'PlusJakartaSans-SemiBold', includeFontPadding: false,
+        }}
+      >
+        {label}
+      </Text>
+    </TouchableOpacity>
   );
 }
 
 function AppAuthGate({ children }: { children: React.ReactNode }) {
   const [initializing, setInitializing] = useState(true);
-  const [user, setUser] = useState<FirebaseAuthTypes.User | null>(null);
-  const [approved, setApproved] = useState<boolean | null>(null);
+  const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [authStatus, setAuthStatus] = useState<'pending' | 'approved' | 'expired' | null>(null);
+  const [userData, setUserData] = useState<UserData | null>(null);
   const { colors } = useTheme();
 
-  // Handle user state changes
-  useEffect(() => {
-    const authInstance = getAuth();
-    const unsubscribe = onAuthStateChanged(authInstance, (usr) => {
-      setUser(usr);
-      if (!usr) {
-        setApproved(null);
-        setInitializing(false);
+  const evaluateUserStatus = async () => {
+    try {
+      await registerUserAPI();
+      const { userData: fetched } = await fetchRouterProfilesWithUserAPI();
+      if (!fetched) {
+        setAuthStatus('approved');
+        return;
       }
-    });
-    return unsubscribe;
-  }, []);
-
-  // Listen to the Firestore user document in real-time
-  useEffect(() => {
-    if (!user) return;
-
-    const userDocId = user.email ? user.email.toLowerCase() : null;
-    if (!userDocId) {
-      console.warn('No email found for user during Firestore check');
-      setInitializing(false);
-      return;
+      setUserData(fetched);
+      if (fetched.approved === false) {
+        setAuthStatus('pending');
+        return;
+      }
+      if (fetched.expiresAt && new Date(fetched.expiresAt) <= new Date()) {
+        setAuthStatus('expired');
+        return;
+      }
+      setAuthStatus('approved');
+    } catch {
+      setAuthStatus('approved');
     }
+  };
 
-    const db = getFirestore();
-    const userDocRef = doc(db, 'users', userDocId);
-    const unsubscribe = onSnapshot(
-      userDocRef,
-      async (docSnap) => {
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          setApproved(!!data?.approved);
-        } else {
-          // If the document doesn't exist, register the user automatically
-          try {
-            await setDoc(userDocRef, {
-              uid: user.uid,
-              email: userDocId,
-              name: user.displayName || 'Unnamed User',
-              approved: false,
-              createdAt: serverTimestamp(),
-            });
-            setApproved(false);
-          } catch (err) {
-            console.error('Failed to create user document:', err);
-            setApproved(false);
-          }
-        }
-        setInitializing(false);
-      },
-      (err) => {
-        console.error('Firestore user doc snapshot error:', err);
-        setInitializing(false);
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!active) return;
+      if (session?.user) {
+        setSupabaseIdToken(session.access_token);
+        setUser(session.user);
+        await evaluateUserStatus();
+      } else {
+        setSupabaseIdToken(null);
+        setUser(null);
+        setAuthStatus(null);
       }
-    );
+      if (active) setInitializing(false);
+    });
 
-    return unsubscribe;
-  }, [user]);
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (!active) return;
+      if (session?.user) {
+        setSupabaseIdToken(session.access_token);
+        setUser(session.user);
+        await evaluateUserStatus();
+      } else {
+        setSupabaseIdToken(null);
+        setUser(null);
+        setUserData(null);
+        setAuthStatus(null);
+      }
+      if (active) setInitializing(false);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
 
   if (initializing) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color={colors.primary} />
+      <View style={[local.centered, { backgroundColor: colors.background }]}>
+        <BrandLogo size={54} iconSize={28} />
+        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 18 }} />
       </View>
     );
   }
 
-  if (!user) {
-    return <LoginScreen />;
-  }
+  if (!user) return <LoginScreen />;
+  if (authStatus === 'pending') return <PendingScreen email={user.email ?? null} isExpired={false} />;
+  if (authStatus === 'expired') return <PendingScreen email={user.email ?? null} isExpired={true} />;
 
-  if (!approved) {
-    return <PendingScreen email={user.email} />;
-  }
-
-  return <>{children}</>;
+  return (
+    <UserContext.Provider value={{ userData, userEmail: user.email ?? null }}>
+      {children}
+    </UserContext.Provider>
+  );
 }
 
 export default function App() {
@@ -572,8 +757,8 @@ export default function App() {
 
   if (!fontsLoaded) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#09090b', justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color="#3b82f6" />
+      <View style={[local.centered, { backgroundColor: darkColors.background }]}>
+        <ActivityIndicator size="large" color={darkColors.primary} />
       </View>
     );
   }
@@ -589,79 +774,165 @@ export default function App() {
   );
 }
 
-const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    paddingBottom: 10,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  routerDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 20,
-    borderWidth: 1,
-  },
-  statusPillText: {
-    fontSize: 9,
-    fontWeight: '600',
-    letterSpacing: 0.1,
-  },
-  statChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  statChipText: {
-    fontSize: 10,
-    fontWeight: '500',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
+const local = StyleSheet.create({
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  appHeader: {
+    height: 52,
+    paddingHorizontal: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  helpBtn: {
-    padding: 2,
+  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerIconBtn: { padding: 4 },
+  avatarBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusHeader: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  switcherBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    maxWidth: '42%',
+    flexShrink: 1,
+  },
+  switcherText: {
+    fontSize: fontSizes['2xs'],
+    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
+    flexShrink: 1,
+  },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  telemetryStrip: {
+    flexGrow: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 7,
+  },
+  telemetryItem: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
+  telemetryText: {
+    fontSize: fontSizes['3xs'],
+    fontFamily: 'PlusJakartaSans-Medium',
+    includeFontPadding: false,
+    fontVariant: ['tabular-nums'],
   },
   bottomBar: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 10,
+    paddingTop: 8,
   },
-  tabButton: {
+  tabBtn: {
     flex: 1,
     alignItems: 'center',
-  },
-  tabIconPill: {
-    width: 52,
-    height: 30,
-    borderRadius: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 3,
+    gap: 3,
   },
   tabText: {
-    fontSize: 9.5,
-    letterSpacing: 0.2,
+    fontSize: fontSizes['3xs'],
+    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
+  },
+  drawerOverlay: { flex: 1, flexDirection: 'row' },
+  drawerSheet: {
+    width: 270,
+    borderRightWidth: 1,
+    paddingHorizontal: 14,
+  },
+  drawerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  drawerAccount: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  drawerLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 9,
+    marginBottom: 2,
+  },
+  drawerDivider: { height: 1, marginVertical: 10 },
+  drawerSectionLabel: {
+    fontSize: fontSizes['3xs'],
+    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
+    letterSpacing: 0.7,
+    paddingHorizontal: 10,
+    marginBottom: 6,
+  },
+  drawerFooter: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  drawerFooterBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 9,
+  },
+  switcherOverlay: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+  },
+  switcherCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+  },
+  switcherTitle: {
+    fontSize: fontSizes['3xs'],
+    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
+    letterSpacing: 0.7,
+    paddingHorizontal: 8,
+    marginBottom: 8,
+  },
+  switcherItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  allRoutersBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 10,
+    marginTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });

@@ -2,14 +2,16 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../ThemeContext';
-import { getAuth, signOut } from '@react-native-firebase/auth';
+import { darkColors, fontSizes } from '../theme';
+import { supabase } from '../lib/supabase';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 
 interface PendingScreenProps {
   email: string | null;
+  isExpired?: boolean;
 }
 
-export default function PendingScreen({ email }: PendingScreenProps) {
+export default function PendingScreen({ email, isExpired = false }: PendingScreenProps) {
   const { colors, styles } = useTheme();
   const [loading, setLoading] = useState(false);
 
@@ -17,7 +19,7 @@ export default function PendingScreen({ email }: PendingScreenProps) {
     try {
       setLoading(true);
       await GoogleSignin.signOut().catch(() => {});
-      await signOut(getAuth());
+      await supabase.auth.signOut();
     } catch (error: any) {
       console.error('Sign Out Error:', error);
       Alert.alert('Error', 'Failed to sign out. Please try again.');
@@ -26,23 +28,30 @@ export default function PendingScreen({ email }: PendingScreenProps) {
     }
   };
 
+  const statusColor = isExpired ? colors.danger : colors.warning;
+  const statusIcon = isExpired ? 'alert-circle-outline' : 'time-outline';
+  const statusBg = isExpired ? colors.dangerBgSubtle : colors.warningBgSubtle;
+  const statusBorder = isExpired ? colors.dangerBorderSubtle : colors.warningBorderSubtle;
+
   return (
     <View style={[styles.container, localStyles.container]}>
       <View style={[styles.card, localStyles.pendingCard]}>
         <View style={localStyles.headerContainer}>
-          <View style={[localStyles.iconWrapper, { backgroundColor: 'rgba(234, 179, 8, 0.06)', borderColor: 'rgba(234, 179, 8, 0.15)' }]}>
-            <Ionicons name="time-outline" size={32} color="#eab308" />
+          <View style={[localStyles.iconWrapper, { backgroundColor: statusBg, borderColor: statusBorder }]}>
+            <Ionicons name={statusIcon} size={32} color={statusColor} />
           </View>
           <Text style={[localStyles.title, { color: colors.foreground }]}>Access Restricted</Text>
-          <Text style={[localStyles.subtitle, { color: '#eab308' }]}>
-            Pending Approval
+          <Text style={[localStyles.subtitle, { color: statusColor }]}>
+            {isExpired ? 'Subscription Expired' : 'Pending Approval'}
           </Text>
         </View>
 
         <View style={[localStyles.divider, { backgroundColor: colors.glassBorder }]} />
 
         <Text style={[localStyles.infoText, { color: colors.textMuted }]}>
-          Your Google account is registered but requires admin approval before you can access the router management tools.
+          {isExpired
+            ? 'Your account access has expired. Please contact the administrator to renew your access to the router management tools.'
+            : 'Your Google account is registered but requires admin approval before you can access the router management tools.'}
         </Text>
 
         <View style={[localStyles.emailBadge, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
@@ -53,7 +62,9 @@ export default function PendingScreen({ email }: PendingScreenProps) {
         </View>
 
         <Text style={[localStyles.instructionText, { color: colors.textMuted }]}>
-          Please share your email with the administrator to request access. The screen will unlock once approved.
+          {isExpired
+            ? 'Once your subscription is renewed by the administrator, the screen will unlock automatically.'
+            : 'Please share your email with the administrator to request access. The screen will unlock once approved.'}
         </Text>
 
         <TouchableOpacity
@@ -94,7 +105,7 @@ const localStyles = StyleSheet.create({
     maxWidth: 360,
     padding: 24,
     alignItems: 'center',
-    shadowColor: '#000',
+    shadowColor: darkColors.black,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.04,
     shadowRadius: 12,
@@ -114,13 +125,13 @@ const localStyles = StyleSheet.create({
     marginBottom: 12,
   },
   title: {
-    fontSize: 22,
-    fontWeight: '600',
+    fontSize: fontSizes['2xl'],
+    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 12,
-    fontWeight: '500',
+    fontSize: fontSizes.xs,
+    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
     marginTop: 4,
     letterSpacing: 0.5,
   },
@@ -130,7 +141,7 @@ const localStyles = StyleSheet.create({
     marginVertical: 12,
   },
   infoText: {
-    fontSize: 13,
+    fontSize: fontSizes.sm,
     textAlign: 'center',
     lineHeight: 18,
     marginVertical: 12,
@@ -147,11 +158,11 @@ const localStyles = StyleSheet.create({
     maxWidth: '100%',
   },
   emailText: {
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: fontSizes.sm,
+    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
   },
   instructionText: {
-    fontSize: 11,
+    fontSize: fontSizes['2xs'],
     textAlign: 'center',
     lineHeight: 16,
     marginBottom: 20,
@@ -169,7 +180,7 @@ const localStyles = StyleSheet.create({
     gap: 8,
   },
   buttonText: {
-    fontSize: 14,
-    fontWeight: '500',
+    fontSize: fontSizes.base,
+    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
   },
 });

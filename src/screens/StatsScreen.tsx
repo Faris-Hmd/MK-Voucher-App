@@ -66,9 +66,9 @@ export default function StatsScreen({ resources, health, getTemperature, isConne
     <View style={[localStyles.infoRow, { borderBottomColor: colors.glassBorder }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Ionicons name={icon as any} size={15} color={colors.textMuted} />
-        <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '500' }}>{label}</Text>
+        <Text style={{ color: colors.textMuted, fontSize: 13, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>{label}</Text>
       </View>
-      <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '500' }}>{value}</Text>
+      <Text style={{ color: colors.foreground, fontSize: 13, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>{value}</Text>
     </View>
   );
 
@@ -149,11 +149,11 @@ const localStyles = StyleSheet.create({
   },
   progressLabel: {
     fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
   },
   progressValue: {
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
   },
   progressTrack: {
     height: 6,

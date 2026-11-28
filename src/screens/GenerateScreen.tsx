@@ -146,7 +146,7 @@ export default function GenerateScreen() {
       const ts = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
       const comment = `${ts} | ${String(voucherCount).padStart(4,'0')}`;
       const results = await createVouchersAPI(selectedProfile, parseInt(voucherCount), parseInt(voucherLength), comment, limitBytesTotal);
-      Alert.alert('Done!', `Generated ${results.length} vouchers for "${selectedProfile}".`);
+      Alert.alert('Done!', `Generated ${results.pins.length} vouchers for "${selectedProfile}".`);
     } catch (err: any) {
       Alert.alert('Failed', err.message || 'Could not generate vouchers.');
     } finally {
@@ -165,7 +165,7 @@ export default function GenerateScreen() {
     >
       {/* Step 1: Select Profile */}
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textMuted, letterSpacing: 0.5, textTransform: 'uppercase' }}>
+        <Text style={{ fontSize: 13, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.textMuted, letterSpacing: 0.5, textTransform: 'uppercase' }}>
           Select Profile
         </Text>
         <TouchableOpacity onPress={loadProfiles} disabled={isLoading} style={{ padding: 4 }}>
@@ -226,7 +226,7 @@ export default function GenerateScreen() {
                     />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '600' }}>
+                    <Text style={{ color: colors.foreground, fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>
                       {prof.name}
                     </Text>
                     <Text style={{ color: colors.textMuted, fontSize: 11, marginTop: 2 }}>
@@ -246,7 +246,7 @@ export default function GenerateScreen() {
       )}
 
       {/* Step 2: Voucher Details */}
-      <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textMuted, letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 12 }}>
+      <Text style={{ fontSize: 13, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.textMuted, letterSpacing: 0.5, textTransform: 'uppercase', marginBottom: 12 }}>
         Voucher Details
       </Text>
 
@@ -254,7 +254,7 @@ export default function GenerateScreen() {
         <View style={{ flexDirection: 'row', gap: 12 }}>
           {/* Quantity */}
           <View style={{ flex: 1.2 }}>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 6 }}>
+            <Text style={{ fontSize: 11, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 6 }}>
               Quantity
             </Text>
             <View style={{ 
@@ -272,7 +272,7 @@ export default function GenerateScreen() {
                 style={{ 
                   flex: 1,
                   fontSize: 13, 
-                  fontWeight: '600', 
+                  fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false, 
                   color: colors.foreground, 
                   padding: 0,
                 }}
@@ -287,7 +287,7 @@ export default function GenerateScreen() {
 
           {/* Digits selector */}
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 6 }}>
+            <Text style={{ fontSize: 11, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 6 }}>
               Length
             </Text>
             <FloatingDropdown
@@ -352,7 +352,7 @@ const local = StyleSheet.create({
     borderRadius: 14,
     marginTop: 10,
   },
-  generateBtnText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  generateBtnText: { color: '#fff', fontSize: 15, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false},
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -363,7 +363,7 @@ const local = StyleSheet.create({
   },
   triggerText: {
     fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
   },
   floatingList: {
     position: 'absolute',
@@ -386,11 +386,11 @@ const local = StyleSheet.create({
   },
   floatingItemText: {
     fontSize: 13,
-    fontWeight: '500',
+    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
   },
   fieldLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
     marginBottom: 6,

@@ -9,8 +9,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../ThemeContext';
-import { getAuth, signOut } from '@react-native-firebase/auth';
-import { getFirestore, doc, getDoc } from '@react-native-firebase/firestore';
+import { supabase } from '../lib/supabase';
+import { fetchRouterProfilesWithUserAPI } from '../api';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 
 interface UserProfile {
   name: string;
@@ -24,32 +25,29 @@ export default function ProfileScreen() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const auth = getAuth();
-  const currentUser = auth.currentUser;
-
   useEffect(() => {
     const fetchProfile = async () => {
-      if (!currentUser?.email) {
-        setLoading(false);
-        return;
-      }
       try {
-        const db = getFirestore();
-        const ref = doc(db, 'users', currentUser.email.toLowerCase());
-        const snap = await getDoc(ref);
-        if (snap.exists()) {
-          setProfile(snap.data() as UserProfile);
-        } else {
-          setProfile({
-            name: currentUser.displayName || 'Unknown',
-            email: currentUser.email,
-            approved: false,
-          });
-        }
+        const [{ data: authData }, { userData }] = await Promise.all([
+          supabase.auth.getUser(),
+          fetchRouterProfilesWithUserAPI(),
+        ]);
+        const currentUser = authData?.user;
+        const fallbackName =
+          currentUser?.user_metadata?.full_name ||
+          currentUser?.user_metadata?.name ||
+          currentUser?.email?.split('@')[0] ||
+          'User';
+        setProfile({
+          name: userData?.name || fallbackName,
+          email: userData?.email || currentUser?.email || '',
+          approved: userData?.approved !== false,
+          createdAt: userData?.createdAt || currentUser?.created_at,
+        });
       } catch {
         setProfile({
-          name: currentUser.displayName || 'Unknown',
-          email: currentUser.email ?? '',
+          name: 'User',
+          email: '',
           approved: false,
         });
       } finally {
@@ -67,8 +65,9 @@ export default function ProfileScreen() {
         style: 'destructive',
         onPress: async () => {
           try {
-            await signOut(auth);
-          } catch (e) {
+            await GoogleSignin.signOut().catch(() => {});
+            await supabase.auth.signOut();
+          } catch {
             Alert.alert('Error', 'Failed to sign out. Please try again.');
           }
         },
@@ -105,8 +104,8 @@ export default function ProfileScreen() {
     );
   }
 
-  const displayName = profile?.name || currentUser?.displayName || 'User';
-  const displayEmail = profile?.email || currentUser?.email || '';
+  const displayName = profile?.name || 'User';
+  const displayEmail = profile?.email || '';
 
   const InfoRow = ({
     label,
@@ -120,11 +119,11 @@ export default function ProfileScreen() {
     <View style={[localStyles.infoRow, { borderBottomColor: colors.glassBorder }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Ionicons name={icon as any} size={15} color={colors.textMuted} />
-        <Text style={{ color: colors.textMuted, fontSize: 13, fontWeight: '500' }}>
+        <Text style={{ color: colors.textMuted, fontSize: 13, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>
           {label}
         </Text>
       </View>
-      <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: '500' }}>
+      <Text style={{ color: colors.foreground, fontSize: 13, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>
         {value}
       </Text>
     </View>
@@ -195,7 +194,7 @@ export default function ProfileScreen() {
       {/* App info */}
       <View style={styles.card}>
         <Text style={[styles.label, { marginBottom: 16 }]}>App Info</Text>
-        <InfoRow label="App" value="MK Voucher" icon="apps-outline" />
+        <InfoRow label="App" value="MikMan Mobile" icon="apps-outline" />
         <InfoRow label="Version" value="1.0.0" icon="code-working-outline" />
         <InfoRow label="Platform" value="MikroTik RouterOS" icon="wifi-outline" />
       </View>
@@ -234,12 +233,12 @@ const localStyles = StyleSheet.create({
   avatarText: {
     color: '#fff',
     fontSize: 28,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
     letterSpacing: 1,
   },
   displayName: {
     fontSize: 20,
-    fontWeight: '700',
+    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
     marginBottom: 4,
   },
   emailText: {
@@ -262,7 +261,7 @@ const localStyles = StyleSheet.create({
   },
   statusText: {
     fontSize: 12,
-    fontWeight: '600',
+    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
   },
   infoRow: {
     flexDirection: 'row',
@@ -284,6 +283,6 @@ const localStyles = StyleSheet.create({
   signOutText: {
     color: '#ef4444',
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
   },
 });

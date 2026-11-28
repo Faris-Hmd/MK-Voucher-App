@@ -187,8 +187,8 @@ export default function ListScreen() {
     const groupKey = `${profName}-${batchTime}`;
     setPrintingGroup(groupKey);
     try {
-      let availableToPrint = users;
-      if (!availableToPrint) {
+      let availableToPrint: any[] = users || [];
+      if (!users) {
         const detail = await fetchVoucherBatchDetailAPI(profName, batchTime);
         availableToPrint = detail.unusedVouchers || [];
       }
@@ -394,6 +394,7 @@ export default function ListScreen() {
       totalAvailable += batch.unusedCount;
       totalActive += batch.activeCount;
       totalExpired += (batch.expiredCount ?? 0);
+    });
     return { totalGenerated, totalAvailable, totalActive, totalExpired };
   }, [cloudBatches]);
 
@@ -459,8 +460,8 @@ export default function ListScreen() {
                 <Ionicons name="arrow-back" size={20} color={colors.primary} />
               </TouchableOpacity>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: '600' }}>Batch Details</Text>
-                <Text style={{ color: colors.textMuted, fontSize: 11, fontWeight: '500' }}>{selectedBatch.profile}</Text>
+                <Text style={{ color: colors.foreground, fontSize: 16, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>Batch Details</Text>
+                <Text style={{ color: colors.textMuted, fontSize: 11, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>{selectedBatch.profile}</Text>
               </View>
               <TouchableOpacity onPress={loadVouchers} disabled={isLoading} style={{ padding: 6 }}>
                 {isLoading ? <ActivityIndicator color={colors.primary} size="small" /> : <Ionicons name="refresh" size={18} color={colors.primary} />}
@@ -474,7 +475,7 @@ export default function ListScreen() {
               <View style={[styles.card, { padding: 12, marginBottom: 16 }]}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '500', marginBottom: 4 }}>
+                    <Text style={{ color: colors.primary, fontSize: 11, fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false, marginBottom: 4 }}>
                       Batch Generated Time
                     </Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, marginBottom: 12 }}>
@@ -496,7 +497,7 @@ export default function ListScreen() {
                                 gap: 4,
                               }}>
                                 <Ionicons name="calendar-outline" size={11} color={colors.primary} />
-                                <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700' }}>
+                                <Text style={{ color: colors.primary, fontSize: 11, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
                                   {datePart}
                                 </Text>
                               </View>
@@ -512,7 +513,7 @@ export default function ListScreen() {
                                 gap: 4,
                               }}>
                                 <Ionicons name="time-outline" size={11} color={colors.primary} />
-                                <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700' }}>
+                                <Text style={{ color: colors.primary, fontSize: 11, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
                                   {timePart}
                                 </Text>
                               </View>
@@ -532,7 +533,7 @@ export default function ListScreen() {
                             gap: 4,
                           }}>
                             <Ionicons name="pricetag-outline" size={11} color={colors.foreground} />
-                            <Text style={{ color: colors.foreground, fontSize: 11, fontWeight: '700' }}>
+                            <Text style={{ color: colors.foreground, fontSize: 11, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
                               {fmt}
                             </Text>
                           </View>
@@ -545,10 +546,10 @@ export default function ListScreen() {
                     if (limitBytes <= 0) return null;
                     return (
                       <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '500', marginBottom: 4 }}>
+                        <Text style={{ color: colors.primary, fontSize: 11, fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false, marginBottom: 4 }}>
                           Limit
                         </Text>
-                        <Text style={{ color: colors.foreground, fontSize: 15, fontWeight: '600', marginBottom: 12 }}>
+                        <Text style={{ color: colors.foreground, fontSize: 15, fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false, marginBottom: 12 }}>
                           {getGBString(limitBytes)}
                         </Text>
                       </View>
@@ -580,7 +581,7 @@ export default function ListScreen() {
                       : (
                         <>
                           <Ionicons name="print" size={15} color="#fff" />
-                          <Text style={{ color: '#fff', fontSize: 13, fontWeight: '500' }}>
+                          <Text style={{ color: '#fff', fontSize: 13, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>
                             Print Unused ({availableVouchers.length})
                           </Text>
                         </>
@@ -610,20 +611,20 @@ export default function ListScreen() {
               {/* Stats Badges */}
               <View style={{ flexDirection: 'row', gap: 6, marginBottom: 16 }}>
                 <View style={{ flex: 1, backgroundColor: colors.secondary, padding: 8, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: colors.glassBorder }}>
-                  <Text style={{ color: colors.textMuted, fontSize: 9, fontWeight: '600', letterSpacing: 0.4 }}>TOTAL</Text>
-                  <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '700', marginTop: 2 }}>{originalCount}</Text>
+                  <Text style={{ color: colors.textMuted, fontSize: 9, fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false, letterSpacing: 0.4 }}>TOTAL</Text>
+                  <Text style={{ color: colors.foreground, fontSize: 14, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, marginTop: 2 }}>{originalCount}</Text>
                 </View>
                 <View style={{ flex: 1, backgroundColor: 'rgba(34,197,94,0.04)', padding: 8, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(34,197,94,0.12)' }}>
-                  <Text style={{ color: '#22c55e', fontSize: 9, fontWeight: '600', letterSpacing: 0.4 }}>UNUSED</Text>
-                  <Text style={{ color: '#22c55e', fontSize: 14, fontWeight: '700', marginTop: 2 }}>{remainingCount}</Text>
+                  <Text style={{ color: '#22c55e', fontSize: 9, fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false, letterSpacing: 0.4 }}>UNUSED</Text>
+                  <Text style={{ color: '#22c55e', fontSize: 14, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, marginTop: 2 }}>{remainingCount}</Text>
                 </View>
                 <View style={{ flex: 1, backgroundColor: 'rgba(245,158,11,0.04)', padding: 8, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(245,158,11,0.12)' }}>
-                  <Text style={{ color: '#f59e0b', fontSize: 9, fontWeight: '600', letterSpacing: 0.4 }}>ACTIVE</Text>
-                  <Text style={{ color: '#f59e0b', fontSize: 14, fontWeight: '700', marginTop: 2 }}>{inUseVouchers.length}</Text>
+                  <Text style={{ color: '#f59e0b', fontSize: 9, fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false, letterSpacing: 0.4 }}>ACTIVE</Text>
+                  <Text style={{ color: '#f59e0b', fontSize: 14, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, marginTop: 2 }}>{inUseVouchers.length}</Text>
                 </View>
                 <View style={{ flex: 1, backgroundColor: 'rgba(239,68,68,0.04)', padding: 8, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: 'rgba(239,68,68,0.12)' }}>
-                  <Text style={{ color: '#ef4444', fontSize: 9, fontWeight: '600', letterSpacing: 0.4 }}>EXPIRED</Text>
-                  <Text style={{ color: '#ef4444', fontSize: 14, fontWeight: '700', marginTop: 2 }}>{selectedBatch.expiredCount ?? 0}</Text>
+                  <Text style={{ color: '#ef4444', fontSize: 9, fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false, letterSpacing: 0.4 }}>EXPIRED</Text>
+                  <Text style={{ color: '#ef4444', fontSize: 14, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, marginTop: 2 }}>{selectedBatch.expiredCount ?? 0}</Text>
                 </View>
               </View>
 
@@ -685,7 +686,7 @@ export default function ListScreen() {
                     >
                       <Text style={{
                         fontSize: 11,
-                        fontWeight: '700',
+                        fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
                         color: isActive ? colors.primary : colors.textMuted,
                         textTransform: 'uppercase',
                         letterSpacing: 0.5
@@ -700,7 +701,7 @@ export default function ListScreen() {
               {/* Unused Vouchers List */}
               {displayedUnused.length > 0 && (
                 <View style={{ marginBottom: 16 }}>
-                  <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
+                  <Text style={{ color: colors.primary, fontSize: 11, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
                     Unused Vouchers ({displayedUnused.length})
                   </Text>
                   {(() => {
@@ -753,7 +754,7 @@ export default function ListScreen() {
               {/* Active / In-Use List */}
               {displayedInUse.length > 0 && (
                 <View style={{ marginBottom: 20 }}>
-                  <Text style={{ color: '#f59e0b', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
+                  <Text style={{ color: '#f59e0b', fontSize: 11, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
                     Active / In-Use Vouchers ({displayedInUse.length})
                   </Text>
 
@@ -778,18 +779,18 @@ export default function ListScreen() {
                             <Text style={{ color: colors.foreground, fontFamily: 'monospace', fontSize: 13, fontWeight: '700' }}>{uName}</Text>
                             {isOnline ? (
                               <View style={{ backgroundColor: 'rgba(34,197,94,0.10)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
-                                <Text style={{ color: '#22c55e', fontSize: 8, fontWeight: '600' }}>ONLINE</Text>
+                                <Text style={{ color: '#22c55e', fontSize: 8, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>ONLINE</Text>
                               </View>
                             ) : (
                               <View style={{ backgroundColor: 'rgba(245,158,11,0.10)', paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
-                                <Text style={{ color: '#f59e0b', fontSize: 8, fontWeight: '600' }}>OFFLINE</Text>
+                                <Text style={{ color: '#f59e0b', fontSize: 8, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>OFFLINE</Text>
                               </View>
                             )}
                           </View>
                           
                           <View style={{ alignItems: 'flex-end', gap: 2 }}>
                             {isOnline && u.uptime ? (
-                              <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '700' }}>{u.uptime}</Text>
+                              <Text style={{ color: colors.primary, fontSize: 11, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>{u.uptime}</Text>
                             ) : null}
                             {u.bytesOut ? (
                               <Text style={{ color: colors.textMuted, fontSize: 10 }}>
@@ -810,21 +811,21 @@ export default function ListScreen() {
                           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginLeft: 12, marginTop: 6, borderTopWidth: 1, borderTopColor: colors.glassBorder + '10', paddingTop: 6 }}>
                             {u.loginDate && (
                               <Text style={{ fontSize: 9, color: colors.textMuted }}>
-                                Login: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{u.loginDate}</Text>
+                                Login: <Text style={{ color: colors.foreground, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>{u.loginDate}</Text>
                               </Text>
                             )}
                             {u.expDate && (
                               <Text style={{ fontSize: 9, color: colors.textMuted }}>
-                                Expires: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{u.expDate}</Text>
+                                Expires: <Text style={{ color: colors.foreground, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>{u.expDate}</Text>
                               </Text>
                             )}
                             {u.remainingSeconds !== undefined && u.remainingSeconds !== null && u.expDate && (
-                              <Text style={{ fontSize: 9, color: colors.primary, fontWeight: '700' }}>
+                              <Text style={{ fontSize: 9, color: colors.primary, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
                                 ({getRemainingTimeStr(u.remainingSeconds)})
                               </Text>
                             )}
                             {u.remainingBytes !== undefined && u.remainingBytes !== null && (
-                              <Text style={{ fontSize: 9, color: colors.primary, fontWeight: '700' }}>
+                              <Text style={{ fontSize: 9, color: colors.primary, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
                                 ({formatBytes(u.remainingBytes)} left)
                               </Text>
                             )}
@@ -839,7 +840,7 @@ export default function ListScreen() {
               {/* Expired Vouchers List */}
               {displayedExpired.length > 0 && (
                 <View style={{ marginBottom: 20 }}>
-                  <Text style={{ color: '#ef4444', fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
+                  <Text style={{ color: '#ef4444', fontSize: 11, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 8 }}>
                     Expired Vouchers ({displayedExpired.length})
                   </Text>
                   {displayedExpired.map((u: any) => {
@@ -860,23 +861,23 @@ export default function ListScreen() {
                             <Ionicons name="ticket-outline" size={14} color="#ef4444" style={{ opacity: 0.7 }} />
                             <Text style={{ color: colors.textMuted, fontFamily: 'monospace', fontSize: 13, fontWeight: '700', textDecorationLine: 'line-through' }}>{uName}</Text>
                           </View>
-                          <Text style={{ color: '#ef4444', fontSize: 10, fontWeight: '600' }}>EXPIRED</Text>
+                          <Text style={{ color: '#ef4444', fontSize: 10, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>EXPIRED</Text>
                         </View>
                         {(u.loginDate || u.expDate || (u.remainingBytes !== undefined && u.remainingBytes !== null)) ? (
                           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginLeft: 20, marginTop: 6, borderTopWidth: 1, borderTopColor: 'rgba(239,68,68,0.1)', paddingTop: 6 }}>
                             {u.loginDate && (
                               <Text style={{ fontSize: 9, color: colors.textMuted }}>
-                                Login: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{u.loginDate}</Text>
+                                Login: <Text style={{ color: colors.foreground, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>{u.loginDate}</Text>
                               </Text>
                             )}
                             {u.expDate && (
                               <Text style={{ fontSize: 9, color: colors.textMuted }}>
-                                Expired: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{u.expDate}</Text>
+                                Expired: <Text style={{ color: colors.foreground, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>{u.expDate}</Text>
                               </Text>
                             )}
                             {u.remainingBytes !== undefined && u.remainingBytes !== null && (
                               <Text style={{ fontSize: 9, color: colors.textMuted }}>
-                                Data Left: <Text style={{ color: colors.foreground, fontWeight: '600' }}>{formatBytes(u.remainingBytes)}</Text>
+                                Data Left: <Text style={{ color: colors.foreground, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>{formatBytes(u.remainingBytes)}</Text>
                               </Text>
                             )}
                           </View>
@@ -905,7 +906,7 @@ export default function ListScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 }}>
-            <Text style={{ color: colors.foreground, fontSize: 16, fontWeight: '600' }}>Batch Overview</Text>
+            <Text style={{ color: colors.foreground, fontSize: 16, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>Batch Overview</Text>
             <TouchableOpacity onPress={loadVouchers} disabled={isLoading} style={{ padding: 6 }}>
               {isLoading ? <ActivityIndicator color={colors.primary} size="small" /> : <Ionicons name="refresh" size={18} color={colors.primary} />}
             </TouchableOpacity>
@@ -938,10 +939,10 @@ export default function ListScreen() {
                     gap: 2,
                   }}
                 >
-                  <Text style={{ fontSize: 18, fontWeight: '700', color: stat.color, letterSpacing: -0.5 }}>
+                  <Text style={{ fontSize: 18, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: stat.color, letterSpacing: -0.5 }}>
                     {stat.value}
                   </Text>
-                  <Text style={{ fontSize: 10, fontWeight: '600', color: colors.textMuted }}>
+                  <Text style={{ fontSize: 10, fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false, color: colors.textMuted }}>
                     {stat.label}
                   </Text>
                 </View>
@@ -977,7 +978,7 @@ export default function ListScreen() {
                 ) : (
                   <>
                     <Ionicons name="refresh" size={15} color="#fff" />
-                    <Text style={{ color: '#fff', fontSize: 13, fontWeight: '500' }}>Retry Connection</Text>
+                    <Text style={{ color: '#fff', fontSize: 13, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>Retry Connection</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -986,7 +987,7 @@ export default function ListScreen() {
 
           {cloudBatches.length === 0 && !isLoading && !errorMsg ? (
             <View style={{ backgroundColor: 'rgba(255,255,255,0.02)', padding: 20, borderRadius: 12, marginBottom: 20, alignItems: 'center' }}>
-              <Text style={{ color: colors.textMuted, textAlign: 'center', fontSize: 15, fontWeight: '500' }}>No vouchers found.</Text>
+              <Text style={{ color: colors.textMuted, textAlign: 'center', fontSize: 15, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>No vouchers found.</Text>
               <Text style={{ color: colors.textMuted, textAlign: 'center', fontSize: 12, marginTop: 4 }}>Generate some from the Generate tab.</Text>
             </View>
           ) : null}
@@ -1035,7 +1036,7 @@ export default function ListScreen() {
                 >
                   {/* Top row: profile name (left) + date (right) */}
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <Text style={{ fontSize: 9, fontWeight: '700', color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                    <Text style={{ fontSize: 9, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.primary, textTransform: 'uppercase', letterSpacing: 0.5 }}>
                       {batch.profile}{limitBytes > 0 ? `  ·  ${getGBString(limitBytes)}` : ''}
                     </Text>
                     <Text style={{ fontSize: 9, color: colors.textMuted }}>
@@ -1047,7 +1048,7 @@ export default function ListScreen() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
                     {/* Left: voucher count */}
                     <View style={{ width: 64, alignItems: 'center', flexShrink: 0 }}>
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: colors.foreground, lineHeight: 17 }}>
+                      <Text style={{ fontSize: 14, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.foreground, lineHeight: 17 }}>
                         {batch.originalCount}
                       </Text>
                       <Text style={{ fontSize: 9, color: colors.textMuted, marginTop: 2, lineHeight: 10 }}>vouchers</Text>
@@ -1062,11 +1063,11 @@ export default function ListScreen() {
                       minWidth: 0,
                     }}>
                       <Text style={{ fontSize: 10 }}>
-                        <Text style={{ color: '#22c55e', fontWeight: '600' }}>{batch.unusedCount}</Text>
+                        <Text style={{ color: '#22c55e', fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>{batch.unusedCount}</Text>
                         <Text style={{ color: colors.textMuted }}> unused  </Text>
-                        <Text style={{ color: '#f59e0b', fontWeight: '600' }}>{batch.activeCount}</Text>
+                        <Text style={{ color: '#f59e0b', fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>{batch.activeCount}</Text>
                         <Text style={{ color: colors.textMuted }}> active  </Text>
-                        <Text style={{ color: '#ef4444', fontWeight: '600' }}>{batch.expiredCount ?? 0}</Text>
+                        <Text style={{ color: '#ef4444', fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>{batch.expiredCount ?? 0}</Text>
                         <Text style={{ color: colors.textMuted }}> exp</Text>
                       </Text>
                     </View>
@@ -1092,7 +1093,7 @@ export default function ListScreen() {
                         ) : (
                           <>
                             <Ionicons name="print-outline" size={12} color="#fff" />
-                            <Text style={{ color: '#fff', fontSize: 11, fontWeight: '600' }}>Print</Text>
+                            <Text style={{ color: '#fff', fontSize: 11, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>Print</Text>
                           </>
                         )}
                       </TouchableOpacity>
@@ -1139,7 +1140,7 @@ export default function ListScreen() {
             gap: 12
           }}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '600' }}>Loading batch details...</Text>
+            <Text style={{ color: colors.foreground, fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>Loading batch details...</Text>
           </View>
         </View>
       )}
@@ -1162,7 +1163,7 @@ export default function ListScreen() {
             gap: 12
           }}>
             <ActivityIndicator size="large" color="#ef4444" />
-            <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: '600' }}>Deleting vouchers...</Text>
+            <Text style={{ color: colors.foreground, fontSize: 14, fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false}}>Deleting vouchers...</Text>
           </View>
         </View>
       )}
