@@ -1,5 +1,7 @@
 import { StyleSheet } from 'react-native';
 
+export type ThemeMode = 'dark' | 'light';
+
 export type ColorPalette = {
   background: string;
   foreground: string;
@@ -67,6 +69,38 @@ export const fontSizes = {
 } as const;
 
 export type FontSizes = typeof fontSizes;
+
+// ─── Typography Presets (Single Source of Truth for Font Family + Android Padding) ───
+export const fonts = {
+  regular: { fontFamily: 'PlusJakartaSans-Regular', includeFontPadding: false },
+  medium: { fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false },
+  semibold: { fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false },
+  bold: { fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false },
+  extrabold: { fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false },
+  mono: { fontFamily: 'monospace', includeFontPadding: false },
+} as const;
+
+export const spacing = {
+  xxs: 2,
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 20,
+  '2xl': 24,
+  '3xl': 32,
+} as const;
+
+export const radii = {
+  xs: 4,
+  sm: 6,
+  md: 8,
+  lg: 10,
+  xl: 12,
+  '2xl': 14,
+  '3xl': 16,
+  pill: 999,
+} as const;
 
 export const darkColors: ColorPalette = {
   background: '#121214',
@@ -160,11 +194,11 @@ export const lightColors: ColorPalette = {
   black: '#000000',
 };
 
-// Legacy export so any file not yet using the context still compiles
-export const colors = darkColors;
-
 export const createStyles = (c: ColorPalette) =>
   StyleSheet.create({
+    flex1: {
+      flex: 1,
+    },
     container: {
       flex: 1,
       backgroundColor: c.background,
@@ -176,39 +210,39 @@ export const createStyles = (c: ColorPalette) =>
     title: {
       fontSize: fontSizes['2xl'],
       color: c.foreground,
-      marginBottom: 12,
-      fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
+      marginBottom: spacing.md,
+      ...fonts.extrabold,
     },
     card: {
       backgroundColor: c.cardBg,
-      borderRadius: 14,
+      borderRadius: radii['2xl'],
       padding: 14,
       borderWidth: 1,
       borderColor: c.glassBorder,
-      marginBottom: 12,
+      marginBottom: spacing.md,
     },
     label: {
       color: c.textMuted,
       fontSize: fontSizes.xs,
       marginBottom: 6,
-      fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
+      ...fonts.semibold,
     },
     input: {
       backgroundColor: c.inputBg,
       borderWidth: 1,
       borderColor: c.glassBorder,
-      borderRadius: 10,
+      borderRadius: radii.lg,
       color: c.foreground,
       paddingVertical: 11,
       paddingHorizontal: 13,
       fontSize: fontSizes.base,
-      marginBottom: 12,
-      fontFamily: 'PlusJakartaSans-Regular', includeFontPadding: false,
+      marginBottom: spacing.md,
+      ...fonts.regular,
     },
     button: {
       backgroundColor: c.primary,
-      paddingVertical: 12,
-      paddingHorizontal: 16,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.lg,
       borderRadius: 13,
       alignItems: 'center',
       justifyContent: 'center',
@@ -222,12 +256,12 @@ export const createStyles = (c: ColorPalette) =>
       color: c.white,
       fontSize: fontSizes.sm,
       letterSpacing: 0.15,
-      fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
+      ...fonts.bold,
     },
     buttonSlate: {
       backgroundColor: c.slateBtnBg,
-      paddingVertical: 12,
-      paddingHorizontal: 16,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.lg,
       borderRadius: 13,
       alignItems: 'center',
       justifyContent: 'center',
@@ -236,8 +270,8 @@ export const createStyles = (c: ColorPalette) =>
     },
     buttonSuccess: {
       backgroundColor: c.success,
-      paddingVertical: 12,
-      paddingHorizontal: 16,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.lg,
       borderRadius: 13,
       alignItems: 'center',
       justifyContent: 'center',
@@ -246,8 +280,8 @@ export const createStyles = (c: ColorPalette) =>
     },
     buttonDanger: {
       backgroundColor: c.danger,
-      paddingVertical: 12,
-      paddingHorizontal: 16,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.lg,
       borderRadius: 13,
       alignItems: 'center',
       justifyContent: 'center',
@@ -255,6 +289,3 @@ export const createStyles = (c: ColorPalette) =>
       gap: 7,
     },
   });
-
-// Static fallback (dark) styles for legacy imports
-export const globalStyles = createStyles(darkColors);

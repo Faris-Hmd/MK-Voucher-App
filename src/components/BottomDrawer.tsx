@@ -16,8 +16,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '../ThemeContext';
-import { fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 
 interface BottomDrawerProps {
   visible: boolean;
@@ -58,6 +58,7 @@ export default function BottomDrawer({
   children,
 }: BottomDrawerProps) {
   const { colors } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
 
@@ -135,125 +136,85 @@ export default function BottomDrawer({
       statusBarTranslucent
       onRequestClose={handleClose}
     >
-      <View style={local.root}>
+      <View style={s.root}>
         {/* Full-screen tappable backdrop behind the sheet */}
         <Pressable
           style={StyleSheet.absoluteFill}
           disabled={dismissDisabled}
           onPress={handleClose}
         >
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                backgroundColor: colors.modalOverlay,
-                opacity: backdropOpacity,
-              },
-            ]}
-          />
+          <Animated.View style={[s.backdrop, { opacity: backdropOpacity }]} />
         </Pressable>
 
         {/* Sheet container */}
         <KeyboardAvoidingView
-          style={local.sheetContainer}
+          style={s.sheetContainer}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           pointerEvents="box-none"
         >
           <Animated.View
-            style={[
-              local.sheet,
-              {
-                height: sheetHeight,
-                backgroundColor: colors.modalBg,
-                borderColor: colors.glassBorder,
-                transform: [{ translateY }],
-              },
-            ]}
+            style={[s.sheet, { height: sheetHeight, transform: [{ translateY }] }]}
           >
             {/* Drag handle pill */}
-            <View style={local.handleWrap}>
-              <View style={[local.handle, { backgroundColor: colors.glassBorder }]} />
+            <View style={s.handleWrap}>
+              <View style={s.handle} />
             </View>
 
             {/* Header */}
-            <View style={[local.headerWrap, { borderBottomColor: colors.glassBorder }]}>
-              <View style={local.header}>
-                <View style={local.headerLeft}>
+            <View style={s.headerWrap}>
+              <View style={s.header}>
+                <View style={s.headerLeft}>
                   {icon ? (
-                    <View
-                      style={[
-                        local.headerIconBox,
-                        {
-                          backgroundColor: colors.primaryBgSubtle,
-                          borderColor: colors.primaryBorderSubtle,
-                        },
-                      ]}
-                    >
+                    <View style={s.headerIconBox}>
                       <Ionicons name={icon} size={16} color={colors.primaryText} />
                     </View>
                   ) : null}
-                  <View style={local.headerTitles}>
-                    <Text style={[local.title, { color: colors.foreground }]} numberOfLines={1}>
+                  <View style={s.headerTitles}>
+                    <Text style={s.title} numberOfLines={1}>
                       {title}
                     </Text>
                     {subtitle ? (
-                      <Text style={[local.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
+                      <Text style={s.subtitle} numberOfLines={1}>
                         {subtitle}
                       </Text>
                     ) : null}
                   </View>
                 </View>
-                <View style={local.headerRightRow}>
+                <View style={s.headerRightRow}>
                   {headerRight}
                   <TouchableOpacity
                     disabled={dismissDisabled}
                     onPress={handleClose}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    style={[
-                      local.closeIconBtn,
-                      {
-                        backgroundColor: colors.secondary,
-                        borderColor: colors.glassBorder,
-                        opacity: dismissDisabled ? 0.45 : 1,
-                      },
-                    ]}
+                    style={[s.closeIconBtn, dismissDisabled && s.closeIconBtnDisabled]}
                   >
                     <Ionicons name="close" size={18} color={colors.textMuted} />
                   </TouchableOpacity>
                 </View>
               </View>
-              {headerContent ? <View style={local.headerContent}>{headerContent}</View> : null}
+              {headerContent ? <View style={s.headerContent}>{headerContent}</View> : null}
             </View>
 
             {/* Optional pinned top bar (e.g. search input) */}
-            {topContent ? <View style={local.topContent}>{topContent}</View> : null}
+            {topContent ? <View style={s.topContent}>{topContent}</View> : null}
 
             {/* Fixed-flex body */}
             {scrollable ? (
               <ScrollView
-                style={local.body}
-                contentContainerStyle={local.bodyContent}
+                style={s.body}
+                contentContainerStyle={s.bodyContent}
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
               >
                 {children}
               </ScrollView>
             ) : (
-              <View style={[local.body, local.bodyNonScroll]}>{children}</View>
+              <View style={[s.body, s.bodyNonScroll]}>{children}</View>
             )}
 
             {/* Thumb-reachable bottom footer */}
             {footer ? (
-              <View
-                style={[
-                  local.footer,
-                  {
-                    borderTopColor: colors.glassBorder,
-                    backgroundColor: colors.modalBg,
-                    paddingBottom: Math.max(insets.bottom, 16) + 6,
-                  },
-                ]}
-              >
+              <View style={[s.footer, { paddingBottom: Math.max(insets.bottom, 16) + 6 }]}>
                 {footer}
               </View>
             ) : (
@@ -266,108 +227,128 @@ export default function BottomDrawer({
   );
 }
 
-const local = StyleSheet.create({
-  root: {
-    flex: 1,
-  },
-  sheetContainer: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    borderWidth: 1,
-    borderBottomWidth: 0,
-    overflow: 'hidden',
-  },
-  handleWrap: {
-    alignItems: 'center',
-    paddingTop: 10,
-    paddingBottom: 4,
-  },
-  handle: {
-    width: 38,
-    height: 4,
-    borderRadius: 2,
-  },
-  headerWrap: {
-    paddingHorizontal: 18,
-    paddingTop: 6,
-    paddingBottom: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    minWidth: 0,
-  },
-  headerRightRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexShrink: 0,
-  },
-  headerIconBox: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerContent: {
-    marginTop: 10,
-  },
-  headerTitles: {
-    flex: 1,
-    minWidth: 0,
-  },
-  title: {
-    fontSize: fontSizes.lg,
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-  },
-  subtitle: {
-    fontSize: fontSizes['2xs'],
-    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
-    marginTop: 2,
-  },
-  closeIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topContent: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-  },
-  body: {
-    flex: 1,
-  },
-  bodyContent: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 16,
-  },
-  bodyNonScroll: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-  },
-  footer: {
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    gap: 8,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: c.modalOverlay,
+    },
+    sheetContainer: {
+      flex: 1,
+      justifyContent: 'flex-end',
+    },
+    sheet: {
+      borderTopLeftRadius: 22,
+      borderTopRightRadius: 22,
+      borderWidth: 1,
+      borderBottomWidth: 0,
+      borderColor: c.glassBorder,
+      backgroundColor: c.modalBg,
+      overflow: 'hidden',
+    },
+    handleWrap: {
+      alignItems: 'center',
+      paddingTop: 10,
+      paddingBottom: spacing.xs,
+    },
+    handle: {
+      width: 38,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: c.glassBorder,
+    },
+    headerWrap: {
+      paddingHorizontal: 18,
+      paddingTop: 6,
+      paddingBottom: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.glassBorder,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    headerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      flex: 1,
+      minWidth: 0,
+    },
+    headerRightRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      flexShrink: 0,
+    },
+    headerIconBox: {
+      width: 32,
+      height: 32,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.primaryBorderSubtle,
+      backgroundColor: c.primaryBgSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerContent: {
+      marginTop: 10,
+    },
+    headerTitles: {
+      flex: 1,
+      minWidth: 0,
+    },
+    title: {
+      fontSize: fontSizes.lg,
+      color: c.foreground,
+      ...fonts.extrabold,
+    },
+    subtitle: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      marginTop: spacing.xxs,
+      ...fonts.medium,
+    },
+    closeIconBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.secondary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    closeIconBtnDisabled: {
+      opacity: 0.45,
+    },
+    topContent: {
+      paddingHorizontal: 18,
+      paddingTop: spacing.md,
+    },
+    body: {
+      flex: 1,
+    },
+    bodyContent: {
+      paddingHorizontal: 18,
+      paddingTop: spacing.md,
+      paddingBottom: spacing.lg,
+    },
+    bodyNonScroll: {
+      paddingHorizontal: 18,
+      paddingTop: spacing.md,
+    },
+    footer: {
+      paddingHorizontal: 18,
+      paddingTop: spacing.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.glassBorder,
+      backgroundColor: c.modalBg,
+      gap: spacing.sm,
+    },
+  });

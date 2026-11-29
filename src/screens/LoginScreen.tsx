@@ -11,8 +11,8 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../ThemeContext';
-import { darkColors, fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { supabase } from '../lib/supabase';
 import BrandLogo from '../components/BrandLogo';
@@ -23,6 +23,7 @@ GoogleSignin.configure({
 
 export default function LoginScreen() {
   const { colors, styles } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -86,21 +87,19 @@ export default function LoginScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, localStyles.container]}
+      style={[styles.container, s.container]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={[styles.card, localStyles.loginCard]}>
-        <View style={localStyles.headerContainer}>
+      <View style={[styles.card, s.loginCard]}>
+        <View style={s.headerContainer}>
           <BrandLogo size={54} iconSize={28} />
-          <Text style={[localStyles.title, { color: colors.foreground }]}>MIKMAN</Text>
-          <Text style={[localStyles.subtitle, { color: colors.textMuted }]}>
-            MikroTik Hotspot Management
-          </Text>
+          <Text style={s.title}>MIKMAN</Text>
+          <Text style={s.subtitle}>MikroTik Hotspot Management</Text>
         </View>
 
-        <View style={[localStyles.divider, { backgroundColor: colors.glassBorder }]} />
+        <View style={s.divider} />
 
-        <View style={localStyles.formGroup}>
+        <View style={s.formGroup}>
           <TextInput
             value={email}
             onChangeText={setEmail}
@@ -109,16 +108,9 @@ export default function LoginScreen() {
             autoCapitalize="none"
             keyboardType="email-address"
             autoComplete="email"
-            style={[
-              localStyles.input,
-              {
-                backgroundColor: colors.inputBg,
-                borderColor: colors.glassBorder,
-                color: colors.foreground,
-              },
-            ]}
+            style={s.input}
           />
-          <View style={{ position: 'relative' }}>
+          <View style={s.passwordWrap}>
             <TextInput
               value={password}
               onChangeText={setPassword}
@@ -126,19 +118,11 @@ export default function LoginScreen() {
               placeholderTextColor={colors.textMuted}
               secureTextEntry={!showPassword}
               autoComplete="password"
-              style={[
-                localStyles.input,
-                {
-                  backgroundColor: colors.inputBg,
-                  borderColor: colors.glassBorder,
-                  color: colors.foreground,
-                  paddingRight: 44,
-                },
-              ]}
+              style={[s.input, s.passwordInput]}
             />
             <TouchableOpacity
               onPress={() => setShowPassword((v) => !v)}
-              style={localStyles.eyeBtn}
+              style={s.eyeBtn}
             >
               <Ionicons
                 name={showPassword ? 'eye-off-outline' : 'eye-outline'}
@@ -151,7 +135,7 @@ export default function LoginScreen() {
           <TouchableOpacity
             style={[
               styles.button,
-              localStyles.primaryButton,
+              s.primaryButton,
               (loading || googleLoading) && styles.buttonDisabled,
             ]}
             onPress={handleEmailSignIn}
@@ -161,21 +145,21 @@ export default function LoginScreen() {
             {loading ? (
               <ActivityIndicator color={colors.white} />
             ) : (
-              <Text style={localStyles.primaryButtonText}>Sign In</Text>
+              <Text style={s.primaryButtonText}>Sign In</Text>
             )}
           </TouchableOpacity>
         </View>
 
-        <View style={localStyles.orRow}>
-          <View style={[localStyles.orLine, { backgroundColor: colors.glassBorder }]} />
-          <Text style={[localStyles.orText, { color: colors.textMuted }]}>OR</Text>
-          <View style={[localStyles.orLine, { backgroundColor: colors.glassBorder }]} />
+        <View style={s.orRow}>
+          <View style={s.orLine} />
+          <Text style={s.orText}>OR</Text>
+          <View style={s.orLine} />
         </View>
 
         <TouchableOpacity
           style={[
             styles.buttonSlate,
-            localStyles.googleButton,
+            s.googleButton,
             (loading || googleLoading) && styles.buttonDisabled,
           ]}
           onPress={handleGoogleSignIn}
@@ -185,9 +169,9 @@ export default function LoginScreen() {
           {googleLoading ? (
             <ActivityIndicator color={colors.white} />
           ) : (
-            <View style={localStyles.buttonContent}>
+            <View style={s.buttonContent}>
               <Ionicons name="logo-google" size={18} color={colors.white} />
-              <Text style={localStyles.buttonText}>Continue with Google</Text>
+              <Text style={s.buttonText}>Continue with Google</Text>
             </View>
           )}
         </TouchableOpacity>
@@ -196,94 +180,109 @@ export default function LoginScreen() {
   );
 }
 
-const localStyles = StyleSheet.create({
-  container: {
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  loginCard: {
-    width: '100%',
-    maxWidth: 380,
-    padding: 24,
-    alignItems: 'center',
-  },
-  headerContainer: {
-    alignItems: 'center',
-    marginBottom: 14,
-    gap: 8,
-  },
-  title: {
-    fontSize: fontSizes['2xl'],
-    letterSpacing: 0.8,
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-  },
-  subtitle: {
-    fontSize: fontSizes.xs,
-    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
-  },
-  divider: {
-    height: 1,
-    width: '100%',
-    marginVertical: 14,
-  },
-  formGroup: {
-    width: '100%',
-    gap: 10,
-  },
-  input: {
-    width: '100%',
-    height: 46,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    fontSize: fontSizes.base,
-    fontFamily: 'PlusJakartaSans-Regular', includeFontPadding: false,
-  },
-  eyeBtn: {
-    position: 'absolute',
-    right: 12,
-    top: 13,
-  },
-  primaryButton: {
-    width: '100%',
-    height: 46,
-    marginTop: 4,
-  },
-  primaryButtonText: {
-    color: darkColors.white,
-    fontSize: fontSizes.md,
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-  },
-  orRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-    marginVertical: 16,
-    gap: 10,
-  },
-  orLine: {
-    flex: 1,
-    height: 1,
-  },
-  orText: {
-    fontSize: fontSizes['2xs'],
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-    letterSpacing: 0.6,
-  },
-  googleButton: {
-    width: '100%',
-    height: 46,
-  },
-  buttonContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  buttonText: {
-    color: darkColors.white,
-    fontSize: fontSizes.base,
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    container: {
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: spacing.xl,
+    },
+    loginCard: {
+      width: '100%',
+      maxWidth: 380,
+      padding: spacing['2xl'],
+      alignItems: 'center',
+    },
+    headerContainer: {
+      alignItems: 'center',
+      marginBottom: 14,
+      gap: spacing.sm,
+    },
+    title: {
+      fontSize: fontSizes['2xl'],
+      color: c.foreground,
+      letterSpacing: 0.8,
+      ...fonts.extrabold,
+    },
+    subtitle: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      ...fonts.medium,
+    },
+    divider: {
+      height: 1,
+      width: '100%',
+      backgroundColor: c.glassBorder,
+      marginVertical: 14,
+    },
+    formGroup: {
+      width: '100%',
+      gap: 10,
+    },
+    passwordWrap: {
+      position: 'relative',
+    },
+    input: {
+      width: '100%',
+      height: 46,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.inputBg,
+      color: c.foreground,
+      paddingHorizontal: 14,
+      fontSize: fontSizes.base,
+      ...fonts.regular,
+    },
+    passwordInput: {
+      paddingRight: 44,
+    },
+    eyeBtn: {
+      position: 'absolute',
+      right: spacing.md,
+      top: 13,
+    },
+    primaryButton: {
+      width: '100%',
+      height: 46,
+      marginTop: spacing.xs,
+    },
+    primaryButtonText: {
+      color: c.white,
+      fontSize: fontSizes.md,
+      ...fonts.bold,
+    },
+    orRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      width: '100%',
+      marginVertical: spacing.lg,
+      gap: 10,
+    },
+    orLine: {
+      flex: 1,
+      height: 1,
+      backgroundColor: c.glassBorder,
+    },
+    orText: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      letterSpacing: 0.6,
+      ...fonts.bold,
+    },
+    googleButton: {
+      width: '100%',
+      height: 46,
+    },
+    buttonContent: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 10,
+    },
+    buttonText: {
+      color: c.white,
+      fontSize: fontSizes.base,
+      ...fonts.bold,
+    },
+  });

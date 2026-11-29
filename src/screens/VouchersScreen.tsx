@@ -16,8 +16,8 @@ import * as Clipboard from 'expo-clipboard';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { useTheme } from '../ThemeContext';
-import { darkColors, lightColors, fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import PageHeaderCard from '../components/PageHeaderCard';
 import StatCard from '../components/StatCard';
 import BottomDrawer from '../components/BottomDrawer';
@@ -42,6 +42,7 @@ import { CircularRing } from '../components/Gauges';
 
 export default function VouchersScreen() {
   const { colors, styles } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const [batches, setBatches] = useState<VoucherBatch[]>([]);
   const [profiles, setProfiles] = useState<ProfileItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -197,8 +198,8 @@ export default function VouchersScreen() {
         return;
       }
 
-      const escapeHtml = (s: string) =>
-        String(s)
+      const escapeHtml = (str: string) =>
+        String(str)
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
@@ -347,8 +348,8 @@ export default function VouchersScreen() {
       const { uri } = await Print.printToFileAsync({ html });
 
       // Clean human-readable filename: "<WiFi> - <Profile> (<Count>).pdf"
-      const sanitize = (s: string, fallback: string) =>
-        s.replace(/[|/\\:*?"<>]+/g, ' ').replace(/\s+/g, ' ').trim() || fallback;
+      const sanitize = (str: string, fallback: string) =>
+        str.replace(/[|/\\:*?"<>]+/g, ' ').replace(/\s+/g, ' ').trim() || fallback;
       const safeWifi = sanitize(rawNetworkName, 'WiFi');
       const safeProfile = sanitize(rawProfileName, 'Profile');
       const baseName = `${safeWifi} - ${safeProfile} (${codes.length})`;
@@ -550,12 +551,15 @@ export default function VouchersScreen() {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={local.container}
+      style={s.scroll}
+      contentContainerStyle={s.container}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => { setRefreshing(true); loadData(true); }}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadData(true);
+          }}
           tintColor={colors.primary}
           colors={[colors.primary]}
           progressBackgroundColor={colors.cardBg}
@@ -567,18 +571,15 @@ export default function VouchersScreen() {
         title="Vouchers"
         subtitle="Generate, track & print batches"
         rightElement={
-          <TouchableOpacity
-            onPress={() => setCreateOpen(true)}
-            style={[local.primarySmallBtn, { backgroundColor: colors.primary }]}
-          >
+          <TouchableOpacity onPress={() => setCreateOpen(true)} style={s.primarySmallBtn}>
             <Ionicons name="add" size={16} color={colors.white} />
-            <Text style={local.primarySmallBtnText}>Create</Text>
+            <Text style={s.primarySmallBtnText}>Create</Text>
           </TouchableOpacity>
         }
       />
 
       {/* Telemetry Summary Grid */}
-      <View style={local.statsGrid}>
+      <View style={s.statsGrid}>
         <StatCard icon="layers-outline" label="Batches" value={totals.batches} />
         <StatCard icon="ticket-outline" label="Total Cards" value={totals.total} iconColor={colors.primaryText} />
         <StatCard icon="checkmark-circle-outline" label="Unused" value={totals.unused} iconColor={colors.successText} />
@@ -586,32 +587,32 @@ export default function VouchersScreen() {
       </View>
 
       {/* Search Bar */}
-      <View style={[local.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+      <View style={s.searchBox}>
         <Ionicons name="search-outline" size={16} color={colors.textMuted} />
         <TextInput
           value={search}
           onChangeText={setSearch}
           placeholder="Search batches by profile or comment..."
           placeholderTextColor={colors.textMuted}
-          style={[local.searchInput, { color: colors.foreground }]}
+          style={s.searchInput}
         />
       </View>
 
       {loading ? (
-        <View style={local.center}>
+        <View style={s.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : filteredBatches.length === 0 ? (
-        <View style={[local.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+        <View style={s.emptyCard}>
           <Ionicons name="folder-open-outline" size={28} color={colors.textMuted} />
-          <Text style={[local.emptyTitle, { color: colors.foreground }]}>No voucher batches found</Text>
-          <TouchableOpacity onPress={() => setCreateOpen(true)} style={[styles.button, { marginTop: 6 }]}>
+          <Text style={s.emptyTitle}>No voucher batches found</Text>
+          <TouchableOpacity onPress={() => setCreateOpen(true)} style={[styles.button, s.emptyCreateBtn]}>
             <Ionicons name="add" size={16} color={colors.white} />
             <Text style={styles.buttonText}>Create Batch</Text>
           </TouchableOpacity>
         </View>
       ) : (
-        <View style={{ gap: 12 }}>
+        <View style={s.groupsList}>
           {groupedBatches.map((group) => {
             const first = group.items[0];
             const validityBadge = first?.validityBadge;
@@ -619,33 +620,30 @@ export default function VouchersScreen() {
             const formattedPrice = first?.formattedPrice;
 
             return (
-              <View
-                key={group.profile}
-                style={[local.profileGroupCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
-              >
+              <View key={group.profile} style={s.profileGroupCard}>
                 {/* Profile Group Header */}
-                <View style={[local.profileGroupHeader, { borderBottomColor: colors.glassBorder }]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 }}>
+                <View style={s.profileGroupHeader}>
+                  <View style={s.profileGroupTitleRow}>
                     <Ionicons name="folder-open-outline" size={16} color={colors.primaryText} />
-                    <Text style={[local.batchProfile, { color: colors.foreground }]} numberOfLines={1}>
+                    <Text style={s.batchProfile} numberOfLines={1}>
                       {group.profile}
                     </Text>
                   </View>
 
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                  <View style={s.metaPillsRow}>
                     {validityBadge && validityBadge !== '∞' ? (
-                      <View style={[local.metaPill, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
-                        <Text style={[local.metaPillText, { color: colors.primaryText }]}>{validityBadge}</Text>
+                      <View style={s.metaPill}>
+                        <Text style={[s.metaPillText, s.textPrimary]}>{validityBadge}</Text>
                       </View>
                     ) : null}
                     {dataBadge && dataBadge !== '∞' ? (
-                      <View style={[local.metaPill, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
-                        <Text style={[local.metaPillText, { color: colors.primaryText }]}>{dataBadge}</Text>
+                      <View style={s.metaPill}>
+                        <Text style={[s.metaPillText, s.textPrimary]}>{dataBadge}</Text>
                       </View>
                     ) : null}
                     {formattedPrice ? (
-                      <View style={[local.metaPill, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
-                        <Text style={[local.metaPillText, { color: colors.successText }]}>{formattedPrice}</Text>
+                      <View style={s.metaPill}>
+                        <Text style={[s.metaPillText, s.textSuccess]}>{formattedPrice}</Text>
                       </View>
                     ) : null}
                   </View>
@@ -666,9 +664,9 @@ export default function VouchersScreen() {
                         <TouchableOpacity
                           activeOpacity={0.7}
                           onPress={() => openBatchDetail(batch)}
-                          style={local.batchCard}
+                          style={s.batchCard}
                         >
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <View style={s.batchRow}>
                             <CircularRing
                               size={42}
                               strokeWidth={3.5}
@@ -680,15 +678,15 @@ export default function VouchersScreen() {
                               textColor={colors.foreground}
                             />
 
-                            <View style={{ flex: 1, minWidth: 0, gap: 6, justifyContent: 'center' }}>
+                            <View style={s.batchMiddleCol}>
                               {/* Comment row (only when batch has a comment) */}
                               {batchLabel ? (
-                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                                  <Text style={[local.batchComment, { color: colors.foreground }]} numberOfLines={1}>
+                                <View style={s.batchCommentRow}>
+                                  <Text style={s.batchComment} numberOfLines={1}>
                                     {batchLabel}
                                   </Text>
                                   {batch.createdAt ? (
-                                    <Text style={[local.batchAgeText, { color: colors.textMuted }]}>
+                                    <Text style={s.batchAgeText}>
                                       {formatRelativeAge(batch.createdAt)}
                                     </Text>
                                   ) : null}
@@ -696,38 +694,36 @@ export default function VouchersScreen() {
                               ) : null}
 
                               {/* Dot-Coded Stat Counts centered beside the ring */}
-                              <View style={[local.batchFooter, local.batchFooterCentered]}>
-                                <View style={local.batchStatChip}>
-                                  <View style={[local.batchStatDot, { backgroundColor: colors.success }]} />
-                                  <Text style={[local.batchStatLabel, { color: colors.textMuted }]}>Unused</Text>
-                                  <Text style={[local.batchStatVal, { color: colors.successText }]}>{batch.unusedCount}</Text>
+                              <View style={[s.batchFooter, s.batchFooterCentered]}>
+                                <View style={s.batchStatChip}>
+                                  <View style={[s.batchStatDot, s.dotSuccess]} />
+                                  <Text style={s.batchStatLabel}>Unused</Text>
+                                  <Text style={[s.batchStatVal, s.textSuccess]}>{batch.unusedCount}</Text>
                                 </View>
 
-                                <View style={local.batchStatChip}>
-                                  <View style={[local.batchStatDot, { backgroundColor: colors.primary }]} />
-                                  <Text style={[local.batchStatLabel, { color: colors.textMuted }]}>Active</Text>
-                                  <Text style={[local.batchStatVal, { color: colors.primaryText }]}>{batch.activeCount}</Text>
+                                <View style={s.batchStatChip}>
+                                  <View style={[s.batchStatDot, s.dotPrimary]} />
+                                  <Text style={s.batchStatLabel}>Active</Text>
+                                  <Text style={[s.batchStatVal, s.textPrimary]}>{batch.activeCount}</Text>
                                 </View>
 
-                                <View style={local.batchStatChip}>
-                                  <View style={[local.batchStatDot, { backgroundColor: colors.danger }]} />
-                                  <Text style={[local.batchStatLabel, { color: colors.textMuted }]}>Exp</Text>
-                                  <Text style={[local.batchStatVal, { color: colors.textMuted }]}>{batch.expiredCount}</Text>
+                                <View style={s.batchStatChip}>
+                                  <View style={[s.batchStatDot, s.dotDanger]} />
+                                  <Text style={s.batchStatLabel}>Exp</Text>
+                                  <Text style={[s.batchStatVal, s.textMuted]}>{batch.expiredCount}</Text>
                                 </View>
                               </View>
                             </View>
 
                             {!batchLabel && batch.createdAt ? (
-                              <Text style={[local.batchAgeText, { color: colors.textMuted }]}>
+                              <Text style={s.batchAgeText}>
                                 {formatRelativeAge(batch.createdAt)}
                               </Text>
                             ) : null}
                             <Ionicons name="chevron-forward" size={15} color={colors.textDim} />
                           </View>
                         </TouchableOpacity>
-                        {idx < group.items.length - 1 ? (
-                          <View style={[local.batchDivider, { backgroundColor: colors.glassBorderStrong }]} />
-                        ) : null}
+                        {idx < group.items.length - 1 ? <View style={s.batchDivider} /> : null}
                       </View>
                     );
                   })}
@@ -761,21 +757,14 @@ export default function VouchersScreen() {
                 activeOpacity={0.78}
                 disabled={actionBusy}
                 onPress={handleCleanupExpired}
-                style={[
-                  local.headerActionBtn,
-                  {
-                    backgroundColor: colors.secondary,
-                    borderColor: colors.glassBorder,
-                  },
-                  actionBusy && styles.buttonDisabled,
-                ]}
+                style={[s.headerActionBtn, s.headerActionNeutral, actionBusy && styles.buttonDisabled]}
               >
                 {busyAction === 'cleanup' ? (
                   <ActivityIndicator size="small" color={colors.foreground} />
                 ) : (
                   <Ionicons name="sparkles-outline" size={14} color={colors.foreground} />
                 )}
-                <Text style={[local.headerActionText, { color: colors.foreground }]}>
+                <Text style={[s.headerActionText, s.textForeground]}>
                   {busyAction === 'cleanup' ? 'Cleaning...' : 'Clean'}
                 </Text>
               </TouchableOpacity>
@@ -783,21 +772,14 @@ export default function VouchersScreen() {
                 activeOpacity={0.78}
                 disabled={actionBusy}
                 onPress={handleDeleteBatch}
-                style={[
-                  local.headerActionBtn,
-                  {
-                    backgroundColor: colors.dangerBgSubtle,
-                    borderColor: colors.dangerBorderSubtle,
-                  },
-                  actionBusy && styles.buttonDisabled,
-                ]}
+                style={[s.headerActionBtn, s.headerActionDanger, actionBusy && styles.buttonDisabled]}
               >
                 {busyAction === 'delete' ? (
                   <ActivityIndicator size="small" color={colors.dangerText} />
                 ) : (
                   <Ionicons name="trash-outline" size={14} color={colors.dangerText} />
                 )}
-                <Text style={[local.headerActionText, { color: colors.dangerText }]}>
+                <Text style={[s.headerActionText, s.textDanger]}>
                   {busyAction === 'delete' ? 'Deleting...' : 'Delete'}
                 </Text>
               </TouchableOpacity>
@@ -806,7 +788,7 @@ export default function VouchersScreen() {
         }
         headerContent={
           activeBatchStats ? (
-            <View style={[local.headerTelemetryCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+            <View style={s.headerTelemetryCard}>
               <CircularRing
                 size={48}
                 strokeWidth={4}
@@ -815,8 +797,8 @@ export default function VouchersScreen() {
                   activeBatchStats.unusedPct > 30
                     ? colors.success
                     : activeBatchStats.unusedPct > 10
-                    ? colors.warning
-                    : colors.danger
+                      ? colors.warning
+                      : colors.danger
                 }
                 trackColor={colors.secondary}
                 centerText={String(activeBatchStats.total)}
@@ -827,47 +809,47 @@ export default function VouchersScreen() {
                 subTextColor={colors.textMuted}
               />
 
-              <View style={{ flex: 1, minWidth: 0, gap: 7 }}>
+              <View style={s.headerTelemetryBody}>
                 {/* Metrics row: Revenue, Time Limit, Data Limit */}
-                <View style={local.headerStatsRow}>
-                  <View style={[local.headerMetricChip, { backgroundColor: colors.successBgSubtle, borderColor: colors.successBorderSubtle }]}>
+                <View style={s.headerStatsRow}>
+                  <View style={[s.headerMetricChip, s.headerMetricSuccess]}>
                     <Ionicons name="cash-outline" size={11} color={colors.successText} />
-                    <Text style={[local.headerStatVal, { color: colors.successText }]} numberOfLines={1}>
+                    <Text style={[s.headerStatVal, s.textSuccess]} numberOfLines={1}>
                       {activeBatchStats.revenueText}
                     </Text>
                   </View>
 
-                  <View style={[local.headerMetricChip, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
+                  <View style={[s.headerMetricChip, s.headerMetricNeutral]}>
                     <Ionicons name="time-outline" size={11} color={colors.primaryText} />
-                    <Text style={[local.headerStatVal, { color: colors.foreground }]} numberOfLines={1}>
+                    <Text style={[s.headerStatVal, s.textForeground]} numberOfLines={1}>
                       {activeBatchStats.timeLimit}
                     </Text>
                   </View>
 
-                  <View style={[local.headerMetricChip, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
+                  <View style={[s.headerMetricChip, s.headerMetricNeutral]}>
                     <Ionicons name="cloud-download-outline" size={11} color={colors.primaryText} />
-                    <Text style={[local.headerStatVal, { color: colors.foreground }]} numberOfLines={1}>
+                    <Text style={[s.headerStatVal, s.textForeground]} numberOfLines={1}>
                       {activeBatchStats.dataLimit}
                     </Text>
                   </View>
                 </View>
 
                 {/* Pie Breakdown Counts */}
-                <View style={local.batchFooter}>
-                  <View style={local.batchStatChip}>
-                    <View style={[local.batchStatDot, { backgroundColor: colors.success }]} />
-                    <Text style={[local.batchStatLabel, { color: colors.textMuted }]}>Unused</Text>
-                    <Text style={[local.batchStatVal, { color: colors.successText }]}>{activeBatchStats.unused}</Text>
+                <View style={s.batchFooter}>
+                  <View style={s.batchStatChip}>
+                    <View style={[s.batchStatDot, s.dotSuccess]} />
+                    <Text style={s.batchStatLabel}>Unused</Text>
+                    <Text style={[s.batchStatVal, s.textSuccess]}>{activeBatchStats.unused}</Text>
                   </View>
-                  <View style={local.batchStatChip}>
-                    <View style={[local.batchStatDot, { backgroundColor: colors.primary }]} />
-                    <Text style={[local.batchStatLabel, { color: colors.textMuted }]}>Active</Text>
-                    <Text style={[local.batchStatVal, { color: colors.primaryText }]}>{activeBatchStats.active}</Text>
+                  <View style={s.batchStatChip}>
+                    <View style={[s.batchStatDot, s.dotPrimary]} />
+                    <Text style={s.batchStatLabel}>Active</Text>
+                    <Text style={[s.batchStatVal, s.textPrimary]}>{activeBatchStats.active}</Text>
                   </View>
-                  <View style={local.batchStatChip}>
-                    <View style={[local.batchStatDot, { backgroundColor: colors.danger }]} />
-                    <Text style={[local.batchStatLabel, { color: colors.textMuted }]}>Expired</Text>
-                    <Text style={[local.batchStatVal, { color: colors.dangerText }]}>{activeBatchStats.expired}</Text>
+                  <View style={s.batchStatChip}>
+                    <View style={[s.batchStatDot, s.dotDanger]} />
+                    <Text style={s.batchStatLabel}>Expired</Text>
+                    <Text style={[s.batchStatVal, s.textDanger]}>{activeBatchStats.expired}</Text>
                   </View>
                 </View>
               </View>
@@ -875,7 +857,7 @@ export default function VouchersScreen() {
           ) : null
         }
         topContent={
-          <View style={[local.detailSearchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+          <View style={s.detailSearchBox}>
             <Ionicons name="search-outline" size={14} color={colors.textMuted} />
             <TextInput
               value={detailSearch}
@@ -883,14 +865,14 @@ export default function VouchersScreen() {
               placeholder="Search PIN code..."
               placeholderTextColor={colors.textMuted}
               editable={!detailLoading && Boolean(batchDetail)}
-              style={[local.searchInput, { color: colors.foreground }]}
+              style={s.searchInput}
             />
           </View>
         }
         footer={
-          <View style={{ gap: 10 }}>
+          <View style={s.drawerFooterCol}>
             {/* Modern Segmented Control Status Tabs */}
-            <View style={[local.segmentedTrack, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+            <View style={s.segmentedTrack}>
               {(['unused', 'active', 'expired'] as const).map((tab) => {
                 const active = detailTab === tab;
                 const tabCount =
@@ -899,30 +881,20 @@ export default function VouchersScreen() {
                     : tab === 'active'
                       ? batchDetail?.activeCount ?? activeBatch?.activeCount ?? 0
                       : batchDetail?.expiredCount ?? activeBatch?.expiredCount ?? 0;
+                const tabDisabled = detailLoading || !batchDetail;
                 return (
                   <TouchableOpacity
                     key={tab}
                     activeOpacity={0.78}
-                    disabled={detailLoading || !batchDetail}
+                    disabled={tabDisabled}
                     onPress={() => setDetailTab(tab)}
                     style={[
-                      local.tabBtn,
-                      active && {
-                        backgroundColor: colors.primaryBgSubtle,
-                        borderColor: colors.primaryBorderSubtle,
-                        borderWidth: 1,
-                      },
-                      { opacity: detailLoading || !batchDetail ? 0.45 : 1 },
+                      s.tabBtn,
+                      active && s.tabBtnActive,
+                      tabDisabled && styles.buttonDisabled,
                     ]}
                   >
-                    <Text
-                      style={{
-                        fontSize: fontSizes.xs,
-                        fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-                        color: active ? colors.primaryText : colors.textMuted,
-                        textTransform: 'capitalize',
-                      }}
-                    >
+                    <Text style={[s.tabBtnText, active && s.tabBtnTextActive]}>
                       {tab} ({tabCount})
                     </Text>
                   </TouchableOpacity>
@@ -932,14 +904,14 @@ export default function VouchersScreen() {
 
             {/* Download & Share PDF Buttons (only appear after batch loads) */}
             {!detailLoading && batchDetail ? (
-              <View style={local.drawerFooterRow}>
+              <View style={s.drawerFooterRow}>
                 <TouchableOpacity
                   activeOpacity={0.8}
                   disabled={actionBusy}
                   onPress={() => handleExportBatch('download')}
                   style={[
                     styles.buttonSlate,
-                    local.drawerPrimaryBtn,
+                    s.drawerPrimaryBtn,
                     actionBusy && styles.buttonDisabled,
                   ]}
                 >
@@ -958,7 +930,7 @@ export default function VouchersScreen() {
                   onPress={() => handleExportBatch('share')}
                   style={[
                     styles.button,
-                    local.drawerPrimaryBtn,
+                    s.drawerPrimaryBtn,
                     actionBusy && styles.buttonDisabled,
                   ]}
                 >
@@ -977,20 +949,16 @@ export default function VouchersScreen() {
         }
       >
         {detailLoading ? (
-          <View style={local.drawerLoadingWrap}>
+          <View style={s.drawerLoadingWrap}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={{ fontSize: fontSizes.xs, color: colors.textMuted, marginTop: 10 }}>
-              Loading batch vouchers...
-            </Text>
+            <Text style={s.drawerLoadingText}>Loading batch vouchers...</Text>
           </View>
         ) : detailItems.length === 0 ? (
-          <View style={local.drawerLoadingWrap}>
-            <Text style={{ textAlign: 'center', color: colors.textMuted, fontSize: fontSizes.sm }}>
-              No {detailTab} vouchers in this batch.
-            </Text>
+          <View style={s.drawerLoadingWrap}>
+            <Text style={s.drawerEmptyText}>No {detailTab} vouchers in this batch.</Text>
           </View>
         ) : (
-          <View style={{ gap: 4, paddingBottom: 8 }}>
+          <View style={s.vouchersList}>
             {detailItems.slice(0, 100).map((v, i) => {
               const isMixedCaps =
                 activeBatchStats != null &&
@@ -1022,34 +990,35 @@ export default function VouchersScreen() {
                     await Clipboard.setStringAsync(v.name);
                     Alert.alert('Copied', `Voucher code ${v.name} copied to clipboard.`);
                   }}
-                  style={[local.voucherRow, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                  style={s.voucherRow}
                 >
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={[local.pinText, { color: colors.foreground }]}>{v.name}</Text>
+                  <View style={s.voucherCodeCol}>
+                    <Text style={s.pinText}>{v.name}</Text>
                     {detailTab !== 'unused' && v.deviceName ? (
-                      <Text style={{ fontSize: fontSizes['3xs'], color: colors.textMuted, marginTop: 1 }} numberOfLines={1}>
+                      <Text style={s.voucherDeviceText} numberOfLines={1}>
                         {v.deviceName}
                       </Text>
                     ) : null}
                   </View>
 
                   {detailTab === 'unused' ? null : detailTab === 'expired' ? (
-                    <View style={local.voucherBadgesRow}>
+                    <View style={s.voucherBadgesRow}>
                       {isMixedCaps && remTime ? (
                         <View
                           style={[
-                            local.voucherRemainPill,
-                            {
-                              backgroundColor: timeDepleted ? colors.dangerBgSubtle : colors.primaryBgSubtle,
-                              borderColor: timeDepleted ? colors.dangerBorderSubtle : colors.primaryBorderSubtle,
-                            },
+                            s.voucherRemainPill,
+                            timeDepleted ? s.pillDanger : s.pillPrimary,
                           ]}
                         >
-                          <Ionicons name="time-outline" size={10} color={timeDepleted ? colors.dangerText : colors.primaryText} />
+                          <Ionicons
+                            name="time-outline"
+                            size={10}
+                            color={timeDepleted ? colors.dangerText : colors.primaryText}
+                          />
                           <Text
                             style={[
-                              local.voucherRemainText,
-                              { color: timeDepleted ? colors.dangerText : colors.primaryText },
+                              s.voucherRemainText,
+                              timeDepleted ? s.textDanger : s.textPrimary,
                             ]}
                             numberOfLines={1}
                           >
@@ -1060,18 +1029,19 @@ export default function VouchersScreen() {
                       {isMixedCaps && remData ? (
                         <View
                           style={[
-                            local.voucherRemainPill,
-                            {
-                              backgroundColor: dataDepleted ? colors.dangerBgSubtle : colors.successBgSubtle,
-                              borderColor: dataDepleted ? colors.dangerBorderSubtle : colors.successBorderSubtle,
-                            },
+                            s.voucherRemainPill,
+                            dataDepleted ? s.pillDanger : s.pillSuccess,
                           ]}
                         >
-                          <Ionicons name="cloud-download-outline" size={10} color={dataDepleted ? colors.dangerText : colors.successText} />
+                          <Ionicons
+                            name="cloud-download-outline"
+                            size={10}
+                            color={dataDepleted ? colors.dangerText : colors.successText}
+                          />
                           <Text
                             style={[
-                              local.voucherRemainText,
-                              { color: dataDepleted ? colors.dangerText : colors.successText },
+                              s.voucherRemainText,
+                              dataDepleted ? s.textDanger : s.textSuccess,
                             ]}
                             numberOfLines={1}
                           >
@@ -1080,39 +1050,32 @@ export default function VouchersScreen() {
                         </View>
                       ) : null}
                       {v.loginDate ? (
-                        <View
-                          style={[
-                            local.voucherRemainPill,
-                            {
-                              backgroundColor: colors.secondary,
-                              borderColor: colors.glassBorder,
-                            },
-                          ]}
-                        >
+                        <View style={[s.voucherRemainPill, s.pillNeutral]}>
                           <Ionicons name="log-in-outline" size={11} color={colors.textMuted} />
-                          <Text style={[local.voucherRemainText, { color: colors.foreground }]} numberOfLines={1}>
+                          <Text style={[s.voucherRemainText, s.textForeground]} numberOfLines={1}>
                             {v.loginDate}
                           </Text>
                         </View>
                       ) : null}
                     </View>
                   ) : remTime || remData ? (
-                    <View style={local.voucherBadgesRow}>
+                    <View style={s.voucherBadgesRow}>
                       {remTime ? (
                         <View
                           style={[
-                            local.voucherRemainPill,
-                            {
-                              backgroundColor: timeDepleted ? colors.dangerBgSubtle : colors.primaryBgSubtle,
-                              borderColor: timeDepleted ? colors.dangerBorderSubtle : colors.primaryBorderSubtle,
-                            },
+                            s.voucherRemainPill,
+                            timeDepleted ? s.pillDanger : s.pillPrimary,
                           ]}
                         >
-                          <Ionicons name="time-outline" size={10} color={timeDepleted ? colors.dangerText : colors.primaryText} />
+                          <Ionicons
+                            name="time-outline"
+                            size={10}
+                            color={timeDepleted ? colors.dangerText : colors.primaryText}
+                          />
                           <Text
                             style={[
-                              local.voucherRemainText,
-                              { color: timeDepleted ? colors.dangerText : colors.primaryText },
+                              s.voucherRemainText,
+                              timeDepleted ? s.textDanger : s.textPrimary,
                             ]}
                             numberOfLines={1}
                           >
@@ -1123,18 +1086,19 @@ export default function VouchersScreen() {
                       {remData ? (
                         <View
                           style={[
-                            local.voucherRemainPill,
-                            {
-                              backgroundColor: dataDepleted ? colors.dangerBgSubtle : colors.successBgSubtle,
-                              borderColor: dataDepleted ? colors.dangerBorderSubtle : colors.successBorderSubtle,
-                            },
+                            s.voucherRemainPill,
+                            dataDepleted ? s.pillDanger : s.pillSuccess,
                           ]}
                         >
-                          <Ionicons name="cloud-download-outline" size={10} color={dataDepleted ? colors.dangerText : colors.successText} />
+                          <Ionicons
+                            name="cloud-download-outline"
+                            size={10}
+                            color={dataDepleted ? colors.dangerText : colors.successText}
+                          />
                           <Text
                             style={[
-                              local.voucherRemainText,
-                              { color: dataDepleted ? colors.dangerText : colors.successText },
+                              s.voucherRemainText,
+                              dataDepleted ? s.textDanger : s.textSuccess,
                             ]}
                             numberOfLines={1}
                           >
@@ -1145,7 +1109,7 @@ export default function VouchersScreen() {
                     </View>
                   ) : null}
 
-                  <Ionicons name="copy-outline" size={14} color={colors.textMuted} style={{ marginLeft: 6 }} />
+                  <Ionicons name="copy-outline" size={14} color={colors.textMuted} style={s.copyIcon} />
                 </TouchableOpacity>
               );
             })}
@@ -1180,317 +1144,381 @@ export default function VouchersScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 28 },
-  iconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primarySmallBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    height: 32,
-    borderRadius: 8,
-  },
-  primarySmallBtnText: {
-    color: darkColors.white,
-    fontSize: fontSizes.xs,
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  searchInput: { flex: 1, fontSize: fontSizes.sm, fontFamily: 'PlusJakartaSans-Regular', includeFontPadding: false },
-  center: { paddingVertical: 40, alignItems: 'center' },
-  emptyCard: {
-    padding: 28,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    gap: 8,
-  },
-  emptyTitle: { fontSize: fontSizes.base, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false },
-  profileGroupCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
-    gap: 10,
-  },
-  profileGroupHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    paddingBottom: 9,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  metaPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  metaPillText: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-  },
-  batchCard: {
-    paddingVertical: 10,
-    paddingHorizontal: 2,
-  },
-  batchDivider: {
-    height: 1,
-    marginHorizontal: 2,
-    opacity: 0.7,
-  },
-  batchComment: {
-    fontSize: fontSizes.sm,
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-    flex: 1,
-  },
-  batchTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
-  },
-  batchProfile: { fontSize: fontSizes.md, fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false },
-  batchSub: { fontSize: fontSizes['2xs'], fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false, marginTop: 2 },
-  batchCount: { fontSize: fontSizes.lg, fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false },
-  progressTrack: {
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-    flexDirection: 'row',
-  },
-  batchFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 6,
-  },
-  batchFooterCentered: {
-    justifyContent: 'space-evenly',
-  },
-  batchBarTrack: {
-    height: 4,
-    borderRadius: 99,
-    overflow: 'hidden',
-    flexDirection: 'row',
-  },
-  batchAgeText: {
-    fontSize: 9.5,
-    fontFamily: 'PlusJakartaSans-Regular',
-    includeFontPadding: false,
-  },
-  batchTotalPill: {
-    paddingHorizontal: 6,
-    paddingVertical: 1.5,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  batchTotalText: {
-    fontSize: 9.5,
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    includeFontPadding: false,
-    fontVariant: ['tabular-nums'],
-  },
-  batchStatChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  batchStatDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-  },
-  batchStatLabel: {
-    fontSize: 9.5,
-    fontFamily: 'PlusJakartaSans-Regular',
-    includeFontPadding: false,
-  },
-  batchStatVal: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    includeFontPadding: false,
-    fontVariant: ['tabular-nums'],
-  },
-  drawerFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modernActionBtn: {
-    borderRadius: 13,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'row',
-    gap: 7,
-  },
-  modernActionText: {
-    fontSize: fontSizes.sm,
-    letterSpacing: 0.15,
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-  },
-  drawerPrimaryBtn: {
-    flex: 1,
-    minHeight: 46,
-  },
-  drawerCompactBtn: {
-    minHeight: 46,
-    paddingHorizontal: 13,
-  },
-  drawerFullBtn: {
-    minHeight: 46,
-  },
-  headerActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    height: 32,
-    paddingHorizontal: 9,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  headerActionText: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-Bold',
-    includeFontPadding: false,
-  },
-  drawerIconBtn: {
-    minHeight: 46,
-    width: 50,
-  },
-  headerTelemetryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 10,
-  },
-  headerStatsRow: {
-    flexDirection: 'row',
-    gap: 5,
-  },
-  headerMetricChip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
-  },
-  headerStatVal: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-    fontVariant: ['tabular-nums'],
-  },
-  usageBarTrack: {
-    height: 6,
-    borderRadius: 99,
-    overflow: 'hidden',
-    flexDirection: 'row',
-  },
-  segmentedTrack: {
-    flexDirection: 'row',
-    padding: 3,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 3,
-  },
-  detailSearchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 10,
-    height: 36,
-    borderRadius: 9,
-    borderWidth: 1,
-  },
-  drawerLoadingWrap: {
-    paddingVertical: 56,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  profileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  profileOption: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  presetBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  tabBtn: {
-    flex: 1,
-    paddingVertical: 7,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    alignItems: 'center',
-  },
-  voucherRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  voucherBadgesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginLeft: 6,
-  },
-  voucherRemainPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  voucherRemainText: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-    fontVariant: ['tabular-nums'],
-  },
-  pinText: {
-    fontSize: fontSizes.sm,
-    lineHeight: 18,
-    fontWeight: '800',
-    fontFamily: 'monospace',
-    letterSpacing: 0.8,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    scroll: { flex: 1, backgroundColor: c.background },
+    container: { padding: spacing.md, paddingBottom: 28 },
+    textForeground: { color: c.foreground },
+    textMuted: { color: c.textMuted },
+    textPrimary: { color: c.primaryText },
+    textSuccess: { color: c.successText },
+    textDanger: { color: c.dangerText },
+    dotSuccess: { backgroundColor: c.success },
+    dotPrimary: { backgroundColor: c.primary },
+    dotDanger: { backgroundColor: c.danger },
+    primarySmallBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingHorizontal: 10,
+      height: 32,
+      borderRadius: radii.md,
+      backgroundColor: c.primary,
+    },
+    primarySmallBtnText: {
+      color: c.white,
+      fontSize: fontSizes.xs,
+      ...fonts.bold,
+    },
+    statsGrid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      height: 42,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      marginBottom: spacing.md,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.regular,
+    },
+    center: { paddingVertical: 40, alignItems: 'center' },
+    emptyCard: {
+      padding: 28,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    emptyTitle: {
+      fontSize: fontSizes.base,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    emptyCreateBtn: { marginTop: 6 },
+    groupsList: { gap: spacing.md },
+    profileGroupCard: {
+      borderRadius: radii['2xl'],
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      padding: spacing.md,
+      gap: 10,
+    },
+    profileGroupHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+      paddingBottom: 9,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.glassBorder,
+    },
+    profileGroupTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 7,
+      flex: 1,
+      minWidth: 0,
+    },
+    metaPillsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      flexWrap: 'wrap',
+    },
+    metaPill: {
+      paddingHorizontal: 7,
+      paddingVertical: spacing.xxs,
+      borderRadius: radii.sm,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.secondary,
+    },
+    metaPillText: {
+      fontSize: fontSizes['3xs'],
+      ...fonts.bold,
+    },
+    batchCard: {
+      paddingVertical: 10,
+      paddingHorizontal: spacing.xxs,
+    },
+    batchRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    batchMiddleCol: {
+      flex: 1,
+      minWidth: 0,
+      gap: 6,
+      justifyContent: 'center',
+    },
+    batchCommentRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 6,
+    },
+    batchDivider: {
+      height: 1,
+      marginHorizontal: spacing.xxs,
+      backgroundColor: c.glassBorderStrong,
+      opacity: 0.7,
+    },
+    batchComment: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      flex: 1,
+      ...fonts.bold,
+    },
+    batchProfile: {
+      fontSize: fontSizes.md,
+      color: c.foreground,
+      ...fonts.extrabold,
+    },
+    batchFooter: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 6,
+    },
+    batchFooterCentered: {
+      justifyContent: 'space-evenly',
+    },
+    batchAgeText: {
+      fontSize: 9.5,
+      color: c.textMuted,
+      ...fonts.regular,
+    },
+    batchStatChip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    batchStatDot: {
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
+    },
+    batchStatLabel: {
+      fontSize: 9.5,
+      color: c.textMuted,
+      ...fonts.regular,
+    },
+    batchStatVal: {
+      fontSize: fontSizes['3xs'],
+      fontVariant: ['tabular-nums'],
+      ...fonts.semibold,
+    },
+    drawerFooterCol: { gap: 10 },
+    drawerFooterRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    drawerPrimaryBtn: {
+      flex: 1,
+      minHeight: 46,
+    },
+    headerActionBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      height: 32,
+      paddingHorizontal: 9,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+    },
+    headerActionNeutral: {
+      backgroundColor: c.secondary,
+      borderColor: c.glassBorder,
+    },
+    headerActionDanger: {
+      backgroundColor: c.dangerBgSubtle,
+      borderColor: c.dangerBorderSubtle,
+    },
+    headerActionText: {
+      fontSize: fontSizes['3xs'],
+      ...fonts.bold,
+    },
+    headerTelemetryCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      padding: 10,
+    },
+    headerTelemetryBody: {
+      flex: 1,
+      minWidth: 0,
+      gap: 7,
+    },
+    headerStatsRow: {
+      flexDirection: 'row',
+      gap: 5,
+    },
+    headerMetricChip: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      paddingHorizontal: 6,
+      paddingVertical: spacing.xs,
+    },
+    headerMetricSuccess: {
+      backgroundColor: c.successBgSubtle,
+      borderColor: c.successBorderSubtle,
+    },
+    headerMetricNeutral: {
+      backgroundColor: c.secondary,
+      borderColor: c.glassBorder,
+    },
+    headerStatVal: {
+      fontSize: fontSizes['3xs'],
+      fontVariant: ['tabular-nums'],
+      ...fonts.extrabold,
+    },
+    segmentedTrack: {
+      flexDirection: 'row',
+      padding: 3,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      gap: 3,
+    },
+    detailSearchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: 10,
+      height: 36,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+    },
+    drawerLoadingWrap: {
+      paddingVertical: 56,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    drawerLoadingText: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      marginTop: 10,
+      ...fonts.regular,
+    },
+    drawerEmptyText: {
+      textAlign: 'center',
+      color: c.textMuted,
+      fontSize: fontSizes.sm,
+      ...fonts.regular,
+    },
+    tabBtn: {
+      flex: 1,
+      paddingVertical: 7,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: 'transparent',
+      alignItems: 'center',
+    },
+    tabBtnActive: {
+      backgroundColor: c.primaryBgSubtle,
+      borderColor: c.primaryBorderSubtle,
+    },
+    tabBtnText: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      textTransform: 'capitalize',
+      ...fonts.bold,
+    },
+    tabBtnTextActive: {
+      color: c.primaryText,
+    },
+    vouchersList: { gap: spacing.xs, paddingBottom: spacing.sm },
+    voucherRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+    },
+    voucherCodeCol: { flex: 1, minWidth: 0 },
+    voucherDeviceText: {
+      fontSize: fontSizes['3xs'],
+      color: c.textMuted,
+      marginTop: 1,
+      ...fonts.regular,
+    },
+    voucherBadgesRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      marginLeft: 6,
+    },
+    voucherRemainPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 6,
+      paddingVertical: spacing.xxs,
+      borderRadius: radii.sm,
+      borderWidth: 1,
+    },
+    pillPrimary: {
+      backgroundColor: c.primaryBgSubtle,
+      borderColor: c.primaryBorderSubtle,
+    },
+    pillSuccess: {
+      backgroundColor: c.successBgSubtle,
+      borderColor: c.successBorderSubtle,
+    },
+    pillDanger: {
+      backgroundColor: c.dangerBgSubtle,
+      borderColor: c.dangerBorderSubtle,
+    },
+    pillNeutral: {
+      backgroundColor: c.secondary,
+      borderColor: c.glassBorder,
+    },
+    voucherRemainText: {
+      fontSize: fontSizes['3xs'],
+      fontVariant: ['tabular-nums'],
+      ...fonts.extrabold,
+    },
+    pinText: {
+      fontSize: fontSizes.sm,
+      lineHeight: 18,
+      fontWeight: '800',
+      color: c.foreground,
+      letterSpacing: 0.8,
+      ...fonts.mono,
+    },
+    copyIcon: { marginLeft: 6 },
+  });

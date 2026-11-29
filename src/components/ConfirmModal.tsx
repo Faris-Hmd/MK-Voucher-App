@@ -11,8 +11,8 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../ThemeContext';
-import { fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 
 export type ConfirmVariant = 'danger' | 'warning' | 'primary';
 
@@ -42,6 +42,7 @@ export default function ConfirmModal({
   busy = false,
 }: ConfirmModalProps) {
   const { colors, styles } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const [rendered, setRendered] = useState(visible);
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.94)).current;
@@ -92,18 +93,13 @@ export default function ConfirmModal({
 
   if (!rendered) return null;
 
-  const iconBg =
+  const iconBadgeVariant =
     variant === 'danger'
-      ? colors.dangerBgSubtle
+      ? s.iconBadgeDanger
       : variant === 'warning'
-      ? colors.warningBgSubtle
-      : colors.primaryBgSubtle;
-  const iconBorder =
-    variant === 'danger'
-      ? colors.dangerBorderSubtle
-      : variant === 'warning'
-      ? colors.warningBorderSubtle
-      : colors.primaryBorderSubtle;
+      ? s.iconBadgeWarning
+      : s.iconBadgePrimary;
+
   const iconColor =
     variant === 'danger'
       ? colors.dangerText
@@ -123,7 +119,7 @@ export default function ConfirmModal({
     variant === 'danger'
       ? styles.buttonDanger
       : variant === 'warning'
-      ? [styles.button, { backgroundColor: colors.warning }]
+      ? [styles.button, s.buttonWarning]
       : styles.button;
 
   const handleClose = () => {
@@ -138,56 +134,34 @@ export default function ConfirmModal({
       statusBarTranslucent
       onRequestClose={handleClose}
     >
-      <View style={local.root}>
+      <View style={s.root}>
         <Pressable style={StyleSheet.absoluteFill} disabled={busy} onPress={handleClose}>
-          <Animated.View
-            style={[
-              StyleSheet.absoluteFill,
-              { backgroundColor: colors.modalOverlay, opacity },
-            ]}
-          />
+          <Animated.View style={[s.backdrop, { opacity }]} />
         </Pressable>
 
-        <Animated.View
-          style={[
-            local.card,
-            {
-              backgroundColor: colors.modalBg,
-              borderColor: colors.glassBorder,
-              opacity,
-              transform: [{ scale }],
-            },
-          ]}
-        >
-          <View style={[local.iconBadge, { backgroundColor: iconBg, borderColor: iconBorder }]}>
+        <Animated.View style={[s.card, { opacity, transform: [{ scale }] }]}>
+          <View style={[s.iconBadge, iconBadgeVariant]}>
             <Ionicons name={resolvedIcon} size={22} color={iconColor} />
           </View>
 
-          <Text style={[local.title, { color: colors.foreground }]}>{title}</Text>
-          <Text style={[local.message, { color: colors.textMuted }]}>{message}</Text>
+          <Text style={s.title}>{title}</Text>
+          <Text style={s.message}>{message}</Text>
 
-          <View style={local.actionsRow}>
+          <View style={s.actionsRow}>
             <TouchableOpacity
               activeOpacity={0.78}
               disabled={busy}
               onPress={handleClose}
-              style={[
-                local.cancelBtn,
-                {
-                  backgroundColor: colors.secondary,
-                  borderColor: colors.glassBorder,
-                },
-                busy && styles.buttonDisabled,
-              ]}
+              style={[s.cancelBtn, busy && styles.buttonDisabled]}
             >
-              <Text style={[local.cancelText, { color: colors.foreground }]}>{cancelLabel}</Text>
+              <Text style={s.cancelText}>{cancelLabel}</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               activeOpacity={0.8}
               disabled={busy}
               onPress={onConfirm}
-              style={[confirmBtnStyle, local.confirmBtn, busy && styles.buttonDisabled]}
+              style={[confirmBtnStyle, s.confirmBtn, busy && styles.buttonDisabled]}
             >
               {busy ? (
                 <>
@@ -205,67 +179,91 @@ export default function ConfirmModal({
   );
 }
 
-const local = StyleSheet.create({
-  root: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  card: {
-    width: '100%',
-    maxWidth: 340,
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 20,
-    alignItems: 'center',
-  },
-  iconBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-  },
-  title: {
-    fontSize: fontSizes.lg,
-    fontFamily: 'PlusJakartaSans-Bold',
-    includeFontPadding: false,
-    textAlign: 'center',
-    marginBottom: 6,
-  },
-  message: {
-    fontSize: fontSizes.sm,
-    fontFamily: 'PlusJakartaSans-Regular',
-    includeFontPadding: false,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    width: '100%',
-  },
-  cancelBtn: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: 13,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-  },
-  cancelText: {
-    fontSize: fontSizes.sm,
-    fontFamily: 'PlusJakartaSans-SemiBold',
-    includeFontPadding: false,
-  },
-  confirmBtn: {
-    flex: 1,
-    minHeight: 44,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    root: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: spacing['2xl'],
+    },
+    backdrop: {
+      ...StyleSheet.absoluteFillObject,
+      backgroundColor: c.modalOverlay,
+    },
+    card: {
+      width: '100%',
+      maxWidth: 340,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.modalBg,
+      padding: spacing.xl,
+      alignItems: 'center',
+    },
+    iconBadge: {
+      width: 48,
+      height: 48,
+      borderRadius: radii['2xl'],
+      borderWidth: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: 14,
+    },
+    iconBadgeDanger: {
+      backgroundColor: c.dangerBgSubtle,
+      borderColor: c.dangerBorderSubtle,
+    },
+    iconBadgeWarning: {
+      backgroundColor: c.warningBgSubtle,
+      borderColor: c.warningBorderSubtle,
+    },
+    iconBadgePrimary: {
+      backgroundColor: c.primaryBgSubtle,
+      borderColor: c.primaryBorderSubtle,
+    },
+    title: {
+      fontSize: fontSizes.lg,
+      color: c.foreground,
+      textAlign: 'center',
+      marginBottom: 6,
+      ...fonts.bold,
+    },
+    message: {
+      fontSize: fontSizes.sm,
+      color: c.textMuted,
+      textAlign: 'center',
+      lineHeight: 20,
+      marginBottom: spacing.xl,
+      ...fonts.regular,
+    },
+    actionsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      width: '100%',
+    },
+    cancelBtn: {
+      flex: 1,
+      minHeight: 44,
+      borderRadius: 13,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.secondary,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 14,
+    },
+    cancelText: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.semibold,
+    },
+    confirmBtn: {
+      flex: 1,
+      minHeight: 44,
+    },
+    buttonWarning: {
+      backgroundColor: c.warning,
+    },
+  });

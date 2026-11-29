@@ -10,8 +10,8 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../ThemeContext';
-import { fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import { supabase } from '../lib/supabase';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
@@ -29,6 +29,7 @@ interface AccountScreenProps {
 
 export default function AccountScreen({ userEmail, userData, onBack }: AccountScreenProps) {
   const { colors, styles } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const [history, setHistory] = useState<SubscriptionHistoryEntry[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
 
@@ -90,42 +91,35 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
   };
 
   const displayName = userData?.name || (userEmail ? userEmail.split('@')[0] : 'Account');
+  const remainingPct = remainingDays != null ? Math.min(100, (remainingDays / 30) * 100) : 100;
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={local.container}
-    >
+    <ScrollView style={s.scroll} contentContainerStyle={s.container}>
       <PageHeaderCard
         icon="person-outline"
         title="Account Details"
         subtitle={userEmail || ''}
         rightElement={
           onBack ? (
-            <TouchableOpacity
-              onPress={onBack}
-              style={[local.backBtn, { backgroundColor: colors.slateBtnBg }]}
-            >
+            <TouchableOpacity onPress={onBack} style={s.backBtn}>
               <Ionicons name="arrow-back" size={14} color={colors.white} />
-              <Text style={{ color: colors.white, fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>Back</Text>
+              <Text style={s.backBtnText}>Back</Text>
             </TouchableOpacity>
           ) : null
         }
       />
 
       {/* Profile Header Card */}
-      <View style={[styles.card, { gap: 12 }]}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={[local.avatar, { backgroundColor: colors.primaryBgSubtle }]}>
-            <Text style={{ fontSize: fontSizes.xl, fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false, color: colors.primaryText }}>
-              {displayName.charAt(0).toUpperCase()}
-            </Text>
+      <View style={[styles.card, s.profileCard]}>
+        <View style={s.profileRow}>
+          <View style={s.avatar}>
+            <Text style={s.avatarLetter}>{displayName.charAt(0).toUpperCase()}</Text>
           </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={[local.name, { color: colors.foreground }]} numberOfLines={1}>
+          <View style={s.profileMeta}>
+            <Text style={s.name} numberOfLines={1}>
               {displayName}
             </Text>
-            <Text style={[local.email, { color: colors.textMuted }]} numberOfLines={1}>
+            <Text style={s.email} numberOfLines={1}>
               {userEmail || '—'}
             </Text>
           </View>
@@ -138,53 +132,41 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
       </View>
 
       {/* Plan & Remaining Time */}
-      <View style={local.gridRow}>
-        <View style={[local.halfCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-          <View style={local.cardHead}>
+      <View style={s.gridRow}>
+        <View style={s.halfCard}>
+          <View style={s.cardHead}>
             <Ionicons name="card-outline" size={14} color={colors.primaryText} />
-            <Text style={[local.cardTitle, { color: colors.textMuted }]}>Current Plan</Text>
+            <Text style={s.cardTitle}>Current Plan</Text>
           </View>
-          <Text style={[local.bigVal, { color: colors.foreground }]}>
-            {(userData?.quota || 'Standard').toUpperCase()}
-          </Text>
-          <Text style={[local.subVal, { color: colors.textMuted }]}>
-            Max Routers: {userData?.maxRouters ?? 1}
-          </Text>
+          <Text style={s.bigVal}>{(userData?.quota || 'Standard').toUpperCase()}</Text>
+          <Text style={s.subVal}>Max Routers: {userData?.maxRouters ?? 1}</Text>
         </View>
 
-        <View style={[local.halfCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-          <View style={local.cardHead}>
+        <View style={s.halfCard}>
+          <View style={s.cardHead}>
             <Ionicons name="time-outline" size={14} color={colors.warningText} />
-            <Text style={[local.cardTitle, { color: colors.textMuted }]}>Remaining</Text>
+            <Text style={s.cardTitle}>Remaining</Text>
           </View>
-          <Text style={[local.bigVal, { color: colors.foreground }]}>
+          <Text style={s.bigVal}>
             {remainingDays != null ? `${remainingDays} Days` : 'Lifetime'}
           </Text>
-          <View style={[local.progressTrack, { backgroundColor: colors.secondary }]}>
-            <View
-              style={[
-                local.progressFill,
-                {
-                  width: `${remainingDays != null ? Math.min(100, (remainingDays / 30) * 100) : 100}%`,
-                  backgroundColor: colors.primary,
-                },
-              ]}
-            />
+          <View style={s.progressTrack}>
+            <View style={[s.progressFill, { width: `${remainingPct}%` }]} />
           </View>
         </View>
       </View>
 
       {/* Password Management */}
       <View style={styles.card}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <View style={s.sectionHeadLg}>
           <Ionicons name="key-outline" size={16} color={colors.primaryText} />
-          <Text style={[local.sectionTitle, { color: colors.foreground }]}>
+          <Text style={s.sectionTitle}>
             {userData?.hasPassword ? 'Change Password' : 'Set Account Password'}
           </Text>
         </View>
 
         <Text style={styles.label}>New Password</Text>
-        <View style={{ position: 'relative' }}>
+        <View style={s.passwordWrap}>
           <TextInput
             value={newPassword}
             onChangeText={setNewPassword}
@@ -193,10 +175,7 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
             secureTextEntry={!showPassword}
             style={styles.input}
           />
-          <TouchableOpacity
-            onPress={() => setShowPassword((v) => !v)}
-            style={local.eyeBtn}
-          >
+          <TouchableOpacity onPress={() => setShowPassword((v) => !v)} style={s.eyeBtn}>
             <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={colors.textMuted} />
           </TouchableOpacity>
         </View>
@@ -229,34 +208,29 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
 
       {/* Subscription History */}
       <View style={styles.card}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        <View style={s.sectionHeadSm}>
           <Ionicons name="receipt-outline" size={16} color={colors.primaryText} />
-          <Text style={[local.sectionTitle, { color: colors.foreground }]}>Subscription History</Text>
+          <Text style={s.sectionTitle}>Subscription History</Text>
         </View>
 
         {loadingHistory ? (
-          <ActivityIndicator color={colors.primary} style={{ marginVertical: 16 }} />
+          <ActivityIndicator color={colors.primary} style={s.historySpinner} />
         ) : history.length === 0 ? (
-          <Text style={{ fontSize: fontSizes.xs, color: colors.textMuted }}>No subscription records yet.</Text>
+          <Text style={s.emptyHistoryText}>No subscription records yet.</Text>
         ) : (
-          <View style={{ gap: 8 }}>
+          <View style={s.historyList}>
             {history.map((item, idx) => (
-              <View
-                key={item.id || idx}
-                style={[local.historyRow, { borderColor: colors.glassBorder, backgroundColor: colors.secondary }]}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: fontSizes.sm, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.foreground }}>
+              <View key={item.id || idx} style={s.historyRow}>
+                <View style={s.flex1}>
+                  <Text style={s.historyTitle}>
                     {item.plan || item.quota || item.action || 'Subscription Update'}
                   </Text>
-                  <Text style={{ fontSize: fontSizes['2xs'], color: colors.textMuted, marginTop: 2 }}>
+                  <Text style={s.historyDate}>
                     {item.created_at ? new Date(item.created_at).toLocaleDateString() : '—'}
                   </Text>
                 </View>
                 {item.daysAdded ? (
-                  <Text style={{ fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false, color: colors.successText }}>
-                    +{item.daysAdded}d
-                  </Text>
+                  <Text style={s.historyDays}>+{item.daysAdded}d</Text>
                 ) : null}
               </View>
             ))}
@@ -267,46 +241,148 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
   );
 }
 
-const local = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 32 },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    height: 30,
-    borderRadius: 8,
-  },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  name: { fontSize: fontSizes.lg, fontFamily: 'PlusJakartaSans-ExtraBold' , includeFontPadding: false},
-  email: { fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false, marginTop: 2 },
-  gridRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  halfCard: {
-    flex: 1,
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 12,
-    gap: 6,
-  },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  cardTitle: { fontSize: fontSizes['2xs'], fontFamily: 'PlusJakartaSans-SemiBold' , includeFontPadding: false},
-  bigVal: { fontSize: fontSizes.xl, fontFamily: 'PlusJakartaSans-ExtraBold' , includeFontPadding: false},
-  subVal: { fontSize: fontSizes['2xs'], fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false},
-  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden', marginTop: 4 },
-  progressFill: { height: '100%', borderRadius: 3 },
-  sectionTitle: { fontSize: fontSizes.base, fontFamily: 'PlusJakartaSans-ExtraBold' , includeFontPadding: false},
-  eyeBtn: { position: 'absolute', right: 12, top: 12 },
-  historyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    flex1: { flex: 1 },
+    scroll: { flex: 1, backgroundColor: c.background },
+    container: { padding: spacing.md, paddingBottom: spacing['3xl'] },
+    backBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 10,
+      height: 30,
+      borderRadius: radii.md,
+      backgroundColor: c.slateBtnBg,
+    },
+    backBtnText: {
+      color: c.white,
+      fontSize: fontSizes.xs,
+      ...fonts.bold,
+    },
+    profileCard: {
+      gap: spacing.md,
+    },
+    profileRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    avatar: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: c.primaryBgSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarLetter: {
+      fontSize: fontSizes.xl,
+      color: c.primaryText,
+      ...fonts.extrabold,
+    },
+    profileMeta: {
+      flex: 1,
+      minWidth: 0,
+    },
+    name: {
+      fontSize: fontSizes.lg,
+      color: c.foreground,
+      ...fonts.extrabold,
+    },
+    email: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      marginTop: spacing.xxs,
+      ...fonts.medium,
+    },
+    gridRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+    halfCard: {
+      flex: 1,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      padding: spacing.md,
+      gap: 6,
+    },
+    cardHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    cardTitle: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      ...fonts.semibold,
+    },
+    bigVal: {
+      fontSize: fontSizes.xl,
+      color: c.foreground,
+      ...fonts.extrabold,
+    },
+    subVal: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      ...fonts.medium,
+    },
+    progressTrack: {
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: c.secondary,
+      overflow: 'hidden',
+      marginTop: spacing.xs,
+    },
+    progressFill: {
+      height: '100%',
+      borderRadius: 3,
+      backgroundColor: c.primary,
+    },
+    sectionHeadLg: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    sectionHeadSm: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginBottom: 10,
+    },
+    sectionTitle: {
+      fontSize: fontSizes.base,
+      color: c.foreground,
+      ...fonts.extrabold,
+    },
+    passwordWrap: { position: 'relative' },
+    eyeBtn: { position: 'absolute', right: spacing.md, top: spacing.md },
+    historySpinner: { marginVertical: spacing.lg },
+    emptyHistoryText: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      ...fonts.regular,
+    },
+    historyList: { gap: spacing.sm },
+    historyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      padding: 10,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.secondary,
+    },
+    historyTitle: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    historyDate: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      marginTop: spacing.xxs,
+      ...fonts.regular,
+    },
+    historyDays: {
+      fontSize: fontSizes.xs,
+      color: c.successText,
+      ...fonts.extrabold,
+    },
+  });

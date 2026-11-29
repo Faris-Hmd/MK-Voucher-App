@@ -9,8 +9,8 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../ThemeContext';
-import { fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import PageHeaderCard from '../components/PageHeaderCard';
 import StatCard from '../components/StatCard';
 import { fetchRevenueStatsAPI, RevenueStatsResponse } from '../api';
@@ -18,6 +18,7 @@ import { formatCurrency } from '../lib/helpers';
 
 export default function RevenueScreen() {
   const { colors, styles } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const [range, setRange] = useState<'last30' | 'last7' | 'all'>('last30');
   const [viewMode, setViewMode] = useState<'daily' | 'weekly' | 'monthly'>('daily');
   const [loading, setLoading] = useState(true);
@@ -109,12 +110,15 @@ export default function RevenueScreen() {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={local.container}
+      style={s.scroll}
+      contentContainerStyle={s.container}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => { setRefreshing(true); loadStats(true); }}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadStats(true);
+          }}
           tintColor={colors.primary}
           colors={[colors.primary]}
           progressBackgroundColor={colors.cardBg}
@@ -128,7 +132,7 @@ export default function RevenueScreen() {
       />
 
       {/* Range Selector */}
-      <View style={local.segmentRow}>
+      <View style={s.segmentRow}>
         {([
           { key: 'last7', label: '7 Days' },
           { key: 'last30', label: '30 Days' },
@@ -139,12 +143,9 @@ export default function RevenueScreen() {
             <TouchableOpacity
               key={item.key}
               onPress={() => setRange(item.key)}
-              style={[
-                local.segmentBtn,
-                { backgroundColor: active ? colors.primary : colors.cardBg, borderColor: active ? colors.primary : colors.glassBorder },
-              ]}
+              style={[s.segmentBtn, active && s.segmentBtnActive]}
             >
-              <Text style={{ fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: active ? colors.white : colors.textMuted }}>
+              <Text style={[s.segmentText, active && s.segmentTextActive]}>
                 {item.label}
               </Text>
             </TouchableOpacity>
@@ -153,13 +154,13 @@ export default function RevenueScreen() {
       </View>
 
       {loading ? (
-        <View style={local.center}>
+        <View style={s.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : error ? (
-        <View style={[styles.card, { alignItems: 'center', gap: 10, paddingVertical: 24 }]}>
+        <View style={[styles.card, s.errorCard]}>
           <Ionicons name="alert-circle-outline" size={32} color={colors.danger} />
-          <Text style={{ color: colors.foreground, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, fontSize: fontSizes.base }}>{error}</Text>
+          <Text style={s.errorText}>{error}</Text>
           <TouchableOpacity onPress={() => loadStats()} style={styles.button}>
             <Text style={styles.buttonText}>Retry</Text>
           </TouchableOpacity>
@@ -167,7 +168,7 @@ export default function RevenueScreen() {
       ) : (
         <>
           {/* 4 KPI Cards */}
-          <View style={local.kpiGrid}>
+          <View style={s.kpiGrid}>
             <StatCard icon="cash-outline" label="Total Revenue" value={formatCurrency(totalRev)} iconColor={colors.successText} />
             <StatCard icon="ticket-outline" label="Vouchers Sold" value={totalVouchers} iconColor={colors.primaryText} />
             <StatCard icon="pricetag-outline" label="Avg Price" value={formatCurrency(avgPrice)} iconColor={colors.warningText} />
@@ -176,21 +177,19 @@ export default function RevenueScreen() {
 
           {/* Daily Revenue Bar Chart */}
           <View style={styles.card}>
-            <View style={local.cardHead}>
-              <Text style={[local.cardTitle, { color: colors.foreground }]}>Daily Trend</Text>
+            <View style={s.cardHead}>
+              <Text style={s.cardTitle}>Daily Trend</Text>
               {selectedBarIdx !== null && dailyBars[selectedBarIdx] ? (
-                <Text style={{ fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.primaryText }}>
+                <Text style={s.selectedBarText}>
                   {dailyBars[selectedBarIdx].date}: {formatCurrency(dailyBars[selectedBarIdx].revenue)} ({dailyBars[selectedBarIdx].count})
                 </Text>
               ) : null}
             </View>
 
             {dailyBars.length === 0 ? (
-              <Text style={{ color: colors.textMuted, fontSize: fontSizes.xs, textAlign: 'center', paddingVertical: 20 }}>
-                No sales data in this period.
-              </Text>
+              <Text style={s.emptyChartText}>No sales data in this period.</Text>
             ) : (
-              <View style={local.chartWrap}>
+              <View style={s.chartWrap}>
                 {dailyBars.map((d, i) => {
                   const pct = Math.max(6, Math.round((d.revenue / maxBarRev) * 100));
                   const isSel = selectedBarIdx === i;
@@ -199,21 +198,19 @@ export default function RevenueScreen() {
                     <TouchableOpacity
                       key={d.date}
                       onPress={() => setSelectedBarIdx(isSel ? null : i)}
-                      style={local.barCol}
+                      style={s.barCol}
                       activeOpacity={0.75}
                     >
-                      <View style={local.barTrack}>
+                      <View style={s.barTrack}>
                         <View
                           style={[
-                            local.barFill,
-                            {
-                              height: `${pct}%`,
-                              backgroundColor: isSel ? colors.success : colors.primary,
-                            },
+                            s.barFill,
+                            isSel && s.barFillSelected,
+                            { height: `${pct}%` },
                           ]}
                         />
                       </View>
-                      <Text style={{ fontSize: fontSizes['3xs'], color: isSel ? colors.foreground : colors.textMuted, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
+                      <Text style={[s.barLabel, isSel && s.barLabelSelected]}>
                         {dayLabel}
                       </Text>
                     </TouchableOpacity>
@@ -226,24 +223,25 @@ export default function RevenueScreen() {
           {/* Profile Breakdown */}
           {profileBreakdown.length > 0 ? (
             <View style={styles.card}>
-              <Text style={[local.cardTitle, { color: colors.foreground, marginBottom: 10 }]}>By Profile</Text>
-              <View style={{ gap: 10 }}>
+              <Text style={[s.cardTitle, s.cardTitleGap]}>By Profile</Text>
+              <View style={s.profileList}>
                 {profileBreakdown.map((item, idx) => (
-                  <View key={item.profile} style={{ gap: 4 }}>
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                      <Text style={{ fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.foreground }}>{item.profile}</Text>
-                      <Text style={{ fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false, color: colors.foreground }}>
+                  <View key={item.profile} style={s.profileItem}>
+                    <View style={s.profileHeaderRow}>
+                      <Text style={s.profileName}>{item.profile}</Text>
+                      <Text style={s.profileRev}>
                         {formatCurrency(item.revenue)} · {item.count}
                       </Text>
                     </View>
-                    <View style={[local.progressTrack, { backgroundColor: colors.secondary }]}>
+                    <View style={s.progressTrack}>
                       <View
-                        style={{
-                          width: `${Math.min(100, Math.max(4, item.percentage || 0))}%`,
-                          height: '100%',
-                          backgroundColor: profileColors[idx % profileColors.length],
-                          borderRadius: 3,
-                        }}
+                        style={[
+                          s.progressFill,
+                          {
+                            width: `${Math.min(100, Math.max(4, item.percentage || 0))}%`,
+                            backgroundColor: profileColors[idx % profileColors.length],
+                          },
+                        ]}
                       />
                     </View>
                   </View>
@@ -254,55 +252,36 @@ export default function RevenueScreen() {
 
           {/* Period Breakdown */}
           <View style={styles.card}>
-            <View style={[local.cardHead, { marginBottom: 10 }]}>
-              <Text style={[local.cardTitle, { color: colors.foreground }]}>Period Breakdown</Text>
-              <View style={{ flexDirection: 'row', gap: 4 }}>
-                {(['daily', 'weekly', 'monthly'] as const).map((m) => (
-                  <TouchableOpacity
-                    key={m}
-                    onPress={() => setViewMode(m)}
-                    style={{
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 6,
-                      backgroundColor: viewMode === m ? colors.primary : colors.secondary,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontSize: fontSizes['3xs'],
-                        fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-                        color: viewMode === m ? colors.white : colors.textMuted,
-                        textTransform: 'capitalize',
-                      }}
+            <View style={[s.cardHead, s.cardHeadTight]}>
+              <Text style={s.cardTitle}>Period Breakdown</Text>
+              <View style={s.modeRow}>
+                {(['daily', 'weekly', 'monthly'] as const).map((m) => {
+                  const active = viewMode === m;
+                  return (
+                    <TouchableOpacity
+                      key={m}
+                      onPress={() => setViewMode(m)}
+                      style={[s.modePill, active && s.modePillActive]}
                     >
-                      {m}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Text style={[s.modePillText, active && s.modePillTextActive]}>{m}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             </View>
 
             {periodRows.length === 0 ? (
-              <Text style={{ fontSize: fontSizes.xs, color: colors.textMuted }}>No records available.</Text>
+              <Text style={s.emptyPeriodText}>No records available.</Text>
             ) : (
               periodRows.map((row, idx) => (
                 <View
                   key={`${row.label}_${idx}`}
-                  style={[
-                    local.periodRow,
-                    idx < periodRows.length - 1 && {
-                      borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderBottomColor: colors.glassBorder,
-                    },
-                  ]}
+                  style={[s.periodRow, idx < periodRows.length - 1 && s.periodRowBorder]}
                 >
-                  <Text style={{ fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false, color: colors.foreground }}>{row.label}</Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <Text style={{ fontSize: fontSizes['2xs'], color: colors.textMuted }}>{row.count} cards</Text>
-                    <Text style={{ fontSize: fontSizes.sm, fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false, color: colors.successText }}>
-                      {formatCurrency(row.revenue)}
-                    </Text>
+                  <Text style={s.periodLabel}>{row.label}</Text>
+                  <View style={s.periodRight}>
+                    <Text style={s.periodCount}>{row.count} cards</Text>
+                    <Text style={s.periodRev}>{formatCurrency(row.revenue)}</Text>
                   </View>
                 </View>
               ))
@@ -314,61 +293,176 @@ export default function RevenueScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 28 },
-  refreshBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  segmentBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  center: { paddingVertical: 40, alignItems: 'center' },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  cardHead: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  cardTitle: { fontSize: fontSizes.base, fontFamily: 'PlusJakartaSans-ExtraBold' , includeFontPadding: false},
-  chartWrap: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    height: 120,
-    gap: 4,
-    paddingTop: 8,
-  },
-  barCol: {
-    flex: 1,
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 4,
-  },
-  barTrack: {
-    flex: 1,
-    width: '100%',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  barFill: {
-    width: '72%',
-    borderRadius: 4,
-  },
-  progressTrack: { height: 6, borderRadius: 3, overflow: 'hidden' },
-  periodRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    scroll: { flex: 1, backgroundColor: c.background },
+    container: { padding: spacing.md, paddingBottom: 28 },
+    segmentRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+    segmentBtn: {
+      flex: 1,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      alignItems: 'center',
+    },
+    segmentBtnActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    segmentText: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      ...fonts.bold,
+    },
+    segmentTextActive: {
+      color: c.white,
+    },
+    center: { paddingVertical: 40, alignItems: 'center' },
+    errorCard: {
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: spacing['2xl'],
+    },
+    errorText: {
+      color: c.foreground,
+      fontSize: fontSizes.base,
+      ...fonts.bold,
+    },
+    kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
+    cardHead: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: spacing.md,
+    },
+    cardHeadTight: { marginBottom: 10 },
+    cardTitle: {
+      fontSize: fontSizes.base,
+      color: c.foreground,
+      ...fonts.extrabold,
+    },
+    cardTitleGap: { marginBottom: 10 },
+    selectedBarText: {
+      fontSize: fontSizes.xs,
+      color: c.primaryText,
+      ...fonts.bold,
+    },
+    emptyChartText: {
+      color: c.textMuted,
+      fontSize: fontSizes.xs,
+      textAlign: 'center',
+      paddingVertical: spacing.xl,
+      ...fonts.regular,
+    },
+    chartWrap: {
+      flexDirection: 'row',
+      alignItems: 'flex-end',
+      height: 120,
+      gap: spacing.xs,
+      paddingTop: spacing.sm,
+    },
+    barCol: {
+      flex: 1,
+      height: '100%',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: spacing.xs,
+    },
+    barTrack: {
+      flex: 1,
+      width: '100%',
+      justifyContent: 'flex-end',
+      alignItems: 'center',
+    },
+    barFill: {
+      width: '72%',
+      borderRadius: radii.xs,
+      backgroundColor: c.primary,
+    },
+    barFillSelected: {
+      backgroundColor: c.success,
+    },
+    barLabel: {
+      fontSize: fontSizes['3xs'],
+      color: c.textMuted,
+      ...fonts.bold,
+    },
+    barLabelSelected: {
+      color: c.foreground,
+    },
+    profileList: { gap: 10 },
+    profileItem: { gap: spacing.xs },
+    profileHeaderRow: { flexDirection: 'row', justifyContent: 'space-between' },
+    profileName: {
+      fontSize: fontSizes.xs,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    profileRev: {
+      fontSize: fontSizes.xs,
+      color: c.foreground,
+      ...fonts.extrabold,
+    },
+    progressTrack: {
+      height: 6,
+      borderRadius: 3,
+      backgroundColor: c.secondary,
+      overflow: 'hidden',
+    },
+    progressFill: {
+      height: '100%',
+      borderRadius: 3,
+    },
+    modeRow: { flexDirection: 'row', gap: spacing.xs },
+    modePill: {
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+      borderRadius: radii.sm,
+      backgroundColor: c.secondary,
+    },
+    modePillActive: {
+      backgroundColor: c.primary,
+    },
+    modePillText: {
+      fontSize: fontSizes['3xs'],
+      color: c.textMuted,
+      textTransform: 'capitalize',
+      ...fonts.bold,
+    },
+    modePillTextActive: {
+      color: c.white,
+    },
+    emptyPeriodText: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      ...fonts.regular,
+    },
+    periodRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: spacing.sm,
+    },
+    periodRowBorder: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.glassBorder,
+    },
+    periodLabel: {
+      fontSize: fontSizes.xs,
+      color: c.foreground,
+      ...fonts.semibold,
+    },
+    periodRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    periodCount: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      ...fonts.regular,
+    },
+    periodRev: {
+      fontSize: fontSizes.sm,
+      color: c.successText,
+      ...fonts.extrabold,
+    },
+  });

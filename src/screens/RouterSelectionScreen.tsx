@@ -2,9 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
-  Alert,
   ScrollView,
   ActivityIndicator,
   Modal,
@@ -13,20 +11,18 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Clipboard from 'expo-clipboard';
-import { useTheme } from '../ThemeContext';
-import { darkColors, fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import { RouterConfig } from '../store';
 import {
   fetchRouterProfilesWithUserAPI,
   fetchAllRoutersStatusAPI,
-  generateCloudScriptAPI,
   formatUptimeAPI,
   UserData,
 } from '../api';
 import { getRouterAsset } from '../lib/helpers';
 import { CircularRing } from '../components/Gauges';
-import BottomDrawer from '../components/BottomDrawer';
+import DirectProvisionScreen from './DirectProvisionScreen';
 
 type RouterFilterMode = 'online-first' | 'default' | 'online-only';
 
@@ -38,15 +34,6 @@ interface RouterSelectionScreenProps {
   onConnectRouter: (router: RouterConfig, useVpn: boolean) => Promise<boolean>;
   onOpenAccount: () => void;
 }
-
-const MODELS = [
-  { value: 'hap-ax3', label: 'hAP AX³' },
-  { value: 'hap-ax2', label: 'hAP AX²' },
-  { value: 'hap-ac2', label: 'hAP AC²' },
-  { value: 'l009', label: 'L009' },
-  { value: 'chr', label: 'CHR' },
-  { value: 'other', label: 'Other' },
-];
 
 const FILTER_OPTIONS: Array<{ value: RouterFilterMode; label: string }> = [
   { value: 'online-first', label: 'Online First' },
@@ -63,19 +50,15 @@ export default function RouterSelectionScreen({
   onOpenAccount,
 }: RouterSelectionScreenProps) {
   const { colors, styles } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const [statuses, setStatuses] = useState<Record<string, any>>({});
   const [refreshing, setRefreshing] = useState(false);
   const [filterMode, setFilterMode] = useState<RouterFilterMode>('online-first');
   const [filterOpen, setFilterOpen] = useState(false);
   const [connectingId, setConnectingId] = useState<string | null>(null);
 
-  // Add Router Modal
-  const [addOpen, setAddOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newWifi, setNewWifi] = useState('');
-  const [newModel, setNewModel] = useState('hap-ax3');
-  const [creatingRouter, setCreatingRouter] = useState(false);
-  const [generatedScript, setGeneratedScript] = useState<string | null>(null);
+  // Add Router Wizard
+  const [directProvisionOpen, setDirectProvisionOpen] = useState(false);
 
   const fetchStatuses = useCallback(async () => {
     try {
@@ -135,27 +118,6 @@ export default function RouterSelectionScreen({
     }
   };
 
-  const handleCreateRouter = async () => {
-    if (!newName.trim()) {
-      Alert.alert('Required', 'Enter a router name.');
-      return;
-    }
-    try {
-      setCreatingRouter(true);
-      const res = await generateCloudScriptAPI({
-        name: newName.trim(),
-        model: newModel,
-        wifiName: newWifi.trim() || newName.trim(),
-      });
-      setGeneratedScript(res?.script || '');
-      await handleRefresh();
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to register router.');
-    } finally {
-      setCreatingRouter(false);
-    }
-  };
-
   const userName = userData?.name || (userEmail ? userEmail.split('@')[0] : 'Admin');
   const maxRouters = userData?.maxRouters || 1;
   const remainingDays =
@@ -169,8 +131,8 @@ export default function RouterSelectionScreen({
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={local.container}
+      style={s.scroll}
+      contentContainerStyle={s.container}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -182,63 +144,49 @@ export default function RouterSelectionScreen({
       }
     >
       {/* Header Row (matches Landing.css .landing-header) */}
-      <View style={local.topRow}>
-        <Text style={[local.pageTitle, { color: colors.foreground }]}>Dashboard</Text>
+      <View style={s.topRow}>
+        <Text style={s.pageTitle}>Dashboard</Text>
         <TouchableOpacity
-          onPress={() => {
-            setNewName('');
-            setNewWifi('');
-            setGeneratedScript(null);
-            setAddOpen(true);
-          }}
-          style={[local.addBtn, { backgroundColor: colors.primary }]}
+          onPress={() => setDirectProvisionOpen(true)}
+          style={s.addBtn}
         >
           <Ionicons name="add" size={16} color={colors.white} />
-          <Text style={local.addBtnText}>Add Router</Text>
+          <Text style={s.addBtnText}>Add Router</Text>
         </TouchableOpacity>
       </View>
 
       {/* Account Status Bar (matches mikman-app .account-status-bar mobile 2-row layout) */}
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onPress={onOpenAccount}
-        style={[local.accountBar, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
-      >
-        <View style={local.accountRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
-            <View
-              style={[
-                local.avatar,
-                { backgroundColor: colors.primaryBgSubtle, borderColor: colors.primaryBorderSubtle },
-              ]}
-            >
+      <TouchableOpacity activeOpacity={0.8} onPress={onOpenAccount} style={s.accountBar}>
+        <View style={s.accountRow}>
+          <View style={s.accountIdentity}>
+            <View style={s.avatar}>
               <Ionicons name="person-outline" size={13} color={colors.primary} />
             </View>
-            <Text style={[local.accountName, { color: colors.foreground }]} numberOfLines={1}>
+            <Text style={s.accountName} numberOfLines={1}>
               {userName}
             </Text>
           </View>
 
-          <View style={[local.settingsIconBtn, { backgroundColor: colors.secondary }]}>
+          <View style={s.settingsIconBtn}>
             <Ionicons name="settings-outline" size={13} color={colors.textMuted} />
           </View>
         </View>
 
-        <View style={local.accountRow}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={{ fontSize: fontSizes.xs, color: colors.foreground, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
+        <View style={s.accountRow}>
+          <View style={s.accountPlanRow}>
+            <Text style={s.accountQuotaText}>
               {(userData?.quota || 'Standard').toUpperCase()}
             </Text>
             {remainingDays != null ? (
-              <Text style={{ fontSize: fontSizes.xs, color: colors.textMuted, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>
+              <Text style={s.accountRemainingText}>
                 • {remainingDays > 0 ? `${remainingDays} d` : 'Expired'}
               </Text>
             ) : null}
           </View>
 
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <View style={s.accountCountRow}>
             <Ionicons name="server-outline" size={13} color={colors.primary} />
-            <Text style={{ fontSize: fontSizes.xs, color: colors.foreground, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
+            <Text style={s.accountQuotaText}>
               {savedRouters.length}/{maxRouters}
             </Text>
           </View>
@@ -246,30 +194,27 @@ export default function RouterSelectionScreen({
       </TouchableOpacity>
 
       {/* Routers Bar + Filter Dropdown (matches .landing-routers-bar) */}
-      <View style={local.filterBar}>
-        <Text style={[local.sectionTitle, { color: colors.foreground }]}>Registered Routers</Text>
-        <TouchableOpacity
-          onPress={() => setFilterOpen(true)}
-          style={[local.filterBtn, { backgroundColor: colors.primaryBgSubtle }]}
-        >
+      <View style={s.filterBar}>
+        <Text style={s.sectionTitle}>Registered Routers</Text>
+        <TouchableOpacity onPress={() => setFilterOpen(true)} style={s.filterBtn}>
           <Ionicons name="swap-vertical-outline" size={13} color={colors.primaryText} />
-          <Text style={{ fontSize: fontSizes['2xs'], color: colors.primaryText, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
-            {activeFilterLabel}
-          </Text>
+          <Text style={s.filterBtnText}>{activeFilterLabel}</Text>
           <Ionicons name="chevron-down" size={13} color={colors.primaryText} />
         </TouchableOpacity>
       </View>
 
       {/* Router Cards (matches mikman-app .landing-router-card pixel-for-pixel) */}
       {sortedRouters.length === 0 ? (
-        <View style={[local.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+        <View style={s.emptyCard}>
           <Ionicons name="server-outline" size={30} color={colors.primaryText} />
-          <Text style={[local.emptyTitle, { color: colors.foreground }]}>
+          <Text style={s.emptyTitle}>
             {savedRouters.length === 0 ? 'No Routers Registered' : 'No Online Routers'}
           </Text>
           <TouchableOpacity
-            onPress={() => (savedRouters.length === 0 ? setAddOpen(true) : setFilterMode('online-first'))}
-            style={[styles.button, { marginTop: 6 }]}
+            onPress={() =>
+              savedRouters.length === 0 ? setDirectProvisionOpen(true) : setFilterMode('online-first')
+            }
+            style={[styles.button, s.emptyActionBtn]}
           >
             <Text style={styles.buttonText}>
               {savedRouters.length === 0 ? 'Add Router' : 'Show All Routers'}
@@ -277,7 +222,7 @@ export default function RouterSelectionScreen({
           </TouchableOpacity>
         </View>
       ) : (
-        <View style={{ gap: 14 }}>
+        <View style={s.routersList}>
           {sortedRouters.map(({ router, status, isOnline }) => {
             const isConnecting = connectingId === (router.id || router.name);
             const img = getRouterAsset(router);
@@ -312,83 +257,68 @@ export default function RouterSelectionScreen({
                 activeOpacity={0.78}
                 disabled={Boolean(connectingId)}
                 onPress={() => handleSelectRouter(router)}
-                style={[
-                  local.routerCard,
-                  {
-                    backgroundColor: colors.cardBg,
-                    borderColor: colors.glassBorder,
-                  },
-                ]}
+                style={s.routerCard}
               >
                 {/* Edge Column: Router Picture + Top-Right Status Dot + Router Name */}
-                <View style={local.routerLeft}>
-                  <View style={local.routerImgWrap}>
+                <View style={s.routerLeft}>
+                  <View style={s.routerImgWrap}>
                     {img ? (
                       <Image
                         source={img}
-                        style={[local.routerImg, !isOnline && { opacity: 0.65 }]}
+                        style={[s.routerImg, !isOnline && s.routerImgOffline]}
                         resizeMode="contain"
                       />
                     ) : (
-                      <View style={[local.routerFallbackIcon, { backgroundColor: colors.primaryBgSubtle }]}>
+                      <View style={s.routerFallbackIcon}>
                         <Ionicons name="hardware-chip-outline" size={24} color={colors.primary} />
                       </View>
                     )}
                     <View
                       style={[
-                        local.statusDot,
-                        {
-                          backgroundColor: isOnline ? colors.success : colors.textDim,
-                          borderColor: colors.cardBg,
-                        },
+                        s.statusDot,
+                        isOnline ? s.statusDotOnline : s.statusDotOffline,
                       ]}
                     />
                   </View>
-                  <Text style={[local.routerName, { color: colors.foreground }]} numberOfLines={1}>
+                  <Text style={s.routerName} numberOfLines={1}>
                     {router.name || 'MikroTik Router'}
                   </Text>
                 </View>
 
                 {/* Stats Area: Single Row (Stacked Horizontal Stat Rows + Side-by-Side Rings) */}
                 {isConnecting ? (
-                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={s.connectingWrap}>
                     <ActivityIndicator color={colors.primary} />
                   </View>
                 ) : (
-                  <View style={local.statsPanel}>
-                    <View style={local.statCol}>
-                      <View style={local.statItem}>
-                        <View style={local.statLabelRow}>
+                  <View style={s.statsPanel}>
+                    <View style={s.statCol}>
+                      <View style={s.statItem}>
+                        <View style={s.statLabelRow}>
                           <Ionicons name="people-outline" size={11} color={colors.textMuted} />
-                          <Text style={[local.statLabel, { color: colors.textMuted }]} numberOfLines={1}>
+                          <Text style={s.statLabel} numberOfLines={1}>
                             Users
                           </Text>
                         </View>
-                        <Text style={[local.statVal, { color: colors.foreground }]} numberOfLines={1}>
+                        <Text style={s.statVal} numberOfLines={1}>
                           {usersVal}
                         </Text>
                       </View>
 
-                      <View
-                        style={[
-                          local.statItem,
-                          local.statItemDivider,
-                          { borderTopColor: colors.glassBorder },
-                        ]}
-                      >
-                        <View style={local.statLabelRow}>
+                      <View style={[s.statItem, s.statItemDivider]}>
+                        <View style={s.statLabelRow}>
                           <Ionicons name="time-outline" size={11} color={colors.textMuted} />
-                          <Text style={[local.statLabel, { color: colors.textMuted }]} numberOfLines={1}>
+                          <Text style={s.statLabel} numberOfLines={1}>
                             Uptime
                           </Text>
                         </View>
-                        <Text style={[local.statVal, { color: colors.foreground }]} numberOfLines={1}>
+                        <Text style={s.statVal} numberOfLines={1}>
                           {uptimeVal}
                         </Text>
                       </View>
                     </View>
 
-                    <View style={local.ringsCol}>
+                    <View style={s.ringsCol}>
                       <CircularRing
                         size={42}
                         strokeWidth={3}
@@ -427,11 +357,11 @@ export default function RouterSelectionScreen({
       {/* Filter Dropdown Modal */}
       <Modal visible={filterOpen} transparent animationType="fade" onRequestClose={() => setFilterOpen(false)}>
         <TouchableOpacity
-          style={[local.dropdownOverlay, { backgroundColor: colors.modalOverlay }]}
+          style={s.dropdownOverlay}
           activeOpacity={1}
           onPress={() => setFilterOpen(false)}
         >
-          <View style={[local.dropdownMenu, { backgroundColor: colors.modalBg, borderColor: colors.glassBorder }]}>
+          <View style={s.dropdownMenu}>
             {FILTER_OPTIONS.map((opt) => {
               const active = opt.value === filterMode;
               return (
@@ -441,18 +371,9 @@ export default function RouterSelectionScreen({
                     setFilterMode(opt.value);
                     setFilterOpen(false);
                   }}
-                  style={[
-                    local.dropdownItem,
-                    active && { backgroundColor: colors.primaryBgSubtle },
-                  ]}
+                  style={[s.dropdownItem, active && s.dropdownItemActive]}
                 >
-                  <Text
-                    style={{
-                      fontSize: fontSizes.sm,
-                      fontFamily: active ? 'PlusJakartaSans-Bold' : 'PlusJakartaSans-SemiBold', includeFontPadding: false,
-                      color: active ? colors.primaryText : colors.foreground,
-                    }}
-                  >
+                  <Text style={[s.dropdownItemText, active && s.dropdownItemTextActive]}>
                     {opt.label}
                   </Text>
                   {active ? <Ionicons name="checkmark" size={16} color={colors.primaryText} /> : null}
@@ -463,300 +384,310 @@ export default function RouterSelectionScreen({
         </TouchableOpacity>
       </Modal>
 
-      {/* Add Router Drawer */}
-      <BottomDrawer
-        visible={addOpen}
-        onClose={() => setAddOpen(false)}
-        dismissDisabled={creatingRouter}
-        title={generatedScript ? 'RouterOS Setup Script' : 'Register New Router'}
-        heightRatio={0.72}
-        footer={
-          generatedScript ? (
-            <TouchableOpacity
-              onPress={async () => {
-                await Clipboard.setStringAsync(generatedScript);
-                Alert.alert('Copied', 'Setup script copied to clipboard.');
-              }}
-              style={[styles.button, local.drawerPrimaryBtn]}
-            >
-              <Ionicons name="copy-outline" size={16} color={colors.white} />
-              <Text style={styles.buttonText}>Copy Script</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              disabled={creatingRouter}
-              onPress={handleCreateRouter}
-              style={[styles.button, local.drawerPrimaryBtn, creatingRouter && styles.buttonDisabled]}
-            >
-              {creatingRouter ? (
-                <ActivityIndicator color={colors.white} />
-              ) : (
-                <>
-                  <Ionicons name="terminal-outline" size={16} color={colors.white} />
-                  <Text style={styles.buttonText}>Generate Setup Script</Text>
-                </>
-              )}
-            </TouchableOpacity>
-          )
-        }
-      >
-        {generatedScript ? (
-          <View style={{ gap: 12 }}>
-            <Text style={{ fontSize: fontSizes.xs, color: colors.textMuted }}>
-              Paste this script into your MikroTik Terminal (WinBox / WebFig) to link your router:
-            </Text>
-            <View style={[local.scriptBox, { backgroundColor: colors.inputBg, borderColor: colors.glassBorder }]}>
-              <Text style={{ fontFamily: 'monospace', fontSize: fontSizes['2xs'], color: colors.foreground }}>
-                {generatedScript}
-              </Text>
-            </View>
-          </View>
-        ) : (
-          <View>
-            <Text style={styles.label}>Router Name</Text>
-            <TextInput
-              value={newName}
-              onChangeText={setNewName}
-              placeholder="e.g. Main Cafe Router"
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-
-            <Text style={styles.label}>Wi-Fi SSID</Text>
-            <TextInput
-              value={newWifi}
-              onChangeText={setNewWifi}
-              placeholder="e.g. Cafe-Hotspot"
-              placeholderTextColor={colors.textMuted}
-              style={styles.input}
-            />
-
-            <Text style={styles.label}>Hardware Model</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-              {MODELS.map((m) => (
-                <TouchableOpacity
-                  key={m.value}
-                  onPress={() => setNewModel(m.value)}
-                  style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 7,
-                    borderRadius: 8,
-                    backgroundColor: newModel === m.value ? colors.primary : colors.slateBtnBg,
-                  }}
-                >
-                  <Text style={{ color: colors.white, fontSize: fontSizes['2xs'], fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>{m.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
-        )}
-      </BottomDrawer>
+      {/* Add Router Full-Page Wizard */}
+      <DirectProvisionScreen
+        visible={directProvisionOpen}
+        userEmail={userEmail}
+        onClose={() => setDirectProvisionOpen(false)}
+        onProvisioned={async () => {
+          await handleRefresh();
+        }}
+        onOpenRouter={(router) => {
+          handleSelectRouter(router);
+        }}
+      />
     </ScrollView>
   );
 }
 
-const local = StyleSheet.create({
-  container: { paddingVertical: 12, paddingHorizontal: 10, paddingBottom: 32 },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  pageTitle: { fontSize: fontSizes.lg, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false},
-  refreshBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 32,
-    borderRadius: 8,
-  },
-  addBtnText: { color: darkColors.white, fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false},
-  accountBar: {
-    flexDirection: 'column',
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 14,
-    gap: 8,
-  },
-  accountRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    width: '100%',
-  },
-  avatar: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  accountName: { fontSize: fontSizes.base, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, flexShrink: 1 },
-  settingsIconBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 6,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 10,
-  },
-  sectionTitle: { fontSize: fontSizes.sm, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false},
-  filterBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-  },
-  emptyCard: {
-    padding: 28,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    alignItems: 'center',
-    gap: 8,
-  },
-  emptyTitle: { fontSize: fontSizes.base, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false},
-  routerCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 8,
-    paddingLeft: 6,
-    paddingRight: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  routerLeft: {
-    width: 66,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    flexShrink: 0,
-  },
-  routerImgWrap: {
-    width: 48,
-    height: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    flexShrink: 0,
-  },
-  routerImg: { width: 48, height: 48 },
-  routerFallbackIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusDot: {
-    width: 11,
-    height: 11,
-    borderRadius: 5.5,
-    borderWidth: 2,
-    position: 'absolute',
-    top: 0,
-    right: 0,
-  },
-  routerName: {
-    fontSize: fontSizes['2xs'],
-    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
-    textAlign: 'center',
-    width: '100%',
-  },
-  statsPanel: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  statCol: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'column',
-    justifyContent: 'center',
-  },
-  statItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    minWidth: 0,
-  },
-  statItemDivider: {
-    marginTop: 4,
-    paddingTop: 4,
-    borderTopWidth: 1,
-  },
-  statLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    flexShrink: 1,
-  },
-  statLabel: {
-    fontSize: 9.5,
-    fontFamily: 'PlusJakartaSans-Regular', includeFontPadding: false,
-  },
-  statVal: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
-    fontVariant: ['tabular-nums'],
-    flexShrink: 0,
-  },
-  ringsCol: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    flexShrink: 0,
-  },
-  dropdownOverlay: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 40,
-  },
-  dropdownMenu: {
-    borderRadius: 12,
-    borderWidth: 1,
-    padding: 6,
-    gap: 2,
-  },
-  dropdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  drawerPrimaryBtn: {
-    minHeight: 44,
-  },
-  scriptBox: {
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 12,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    scroll: { flex: 1, backgroundColor: c.background },
+    container: { paddingVertical: spacing.md, paddingHorizontal: 10, paddingBottom: spacing['3xl'] },
+    topRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    pageTitle: {
+      fontSize: fontSizes.lg,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    addBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: spacing.md,
+      height: 32,
+      borderRadius: radii.md,
+      backgroundColor: c.primary,
+    },
+    addBtnText: {
+      color: c.white,
+      fontSize: fontSizes.xs,
+      ...fonts.bold,
+    },
+    accountBar: {
+      flexDirection: 'column',
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      marginBottom: 14,
+      gap: spacing.sm,
+    },
+    accountRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+      width: '100%',
+    },
+    accountIdentity: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      flex: 1,
+      minWidth: 0,
+    },
+    avatar: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
+      borderWidth: 1,
+      borderColor: c.primaryBorderSubtle,
+      backgroundColor: c.primaryBgSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    accountName: {
+      fontSize: fontSizes.base,
+      color: c.foreground,
+      flexShrink: 1,
+      ...fonts.bold,
+    },
+    settingsIconBtn: {
+      width: 26,
+      height: 26,
+      borderRadius: radii.sm,
+      backgroundColor: c.secondary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    accountPlanRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    accountQuotaText: {
+      fontSize: fontSizes.xs,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    accountRemainingText: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      ...fonts.medium,
+    },
+    accountCountRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+    },
+    filterBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 10,
+    },
+    sectionTitle: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    filterBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: radii.md,
+      backgroundColor: c.primaryBgSubtle,
+    },
+    filterBtnText: {
+      fontSize: fontSizes['2xs'],
+      color: c.primaryText,
+      ...fonts.bold,
+    },
+    emptyCard: {
+      padding: 28,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      borderStyle: 'dashed',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    emptyTitle: {
+      fontSize: fontSizes.base,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    emptyActionBtn: {
+      marginTop: 6,
+    },
+    routersList: {
+      gap: 14,
+    },
+    routerCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingVertical: spacing.sm,
+      paddingLeft: 6,
+      paddingRight: spacing.sm,
+      borderRadius: radii['2xl'],
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      overflow: 'hidden',
+    },
+    routerLeft: {
+      width: 66,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+      flexShrink: 0,
+    },
+    routerImgWrap: {
+      width: 48,
+      height: 48,
+      alignItems: 'center',
+      justifyContent: 'center',
+      position: 'relative',
+      flexShrink: 0,
+    },
+    routerImg: { width: 48, height: 48 },
+    routerImgOffline: { opacity: 0.65 },
+    routerFallbackIcon: {
+      width: 48,
+      height: 48,
+      borderRadius: radii.lg,
+      backgroundColor: c.primaryBgSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    statusDot: {
+      width: 11,
+      height: 11,
+      borderRadius: 5.5,
+      borderWidth: 2,
+      borderColor: c.cardBg,
+      position: 'absolute',
+      top: 0,
+      right: 0,
+    },
+    statusDotOnline: { backgroundColor: c.success },
+    statusDotOffline: { backgroundColor: c.textDim },
+    routerName: {
+      fontSize: fontSizes['2xs'],
+      color: c.foreground,
+      textAlign: 'center',
+      width: '100%',
+      ...fonts.medium,
+    },
+    connectingWrap: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    statsPanel: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    statCol: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: 'column',
+      justifyContent: 'center',
+    },
+    statItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      minWidth: 0,
+    },
+    statItemDivider: {
+      marginTop: spacing.xs,
+      paddingTop: spacing.xs,
+      borderTopWidth: 1,
+      borderTopColor: c.glassBorder,
+    },
+    statLabelRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      flexShrink: 1,
+    },
+    statLabel: {
+      fontSize: 9.5,
+      color: c.textMuted,
+      ...fonts.regular,
+    },
+    statVal: {
+      fontSize: fontSizes['3xs'],
+      color: c.foreground,
+      fontVariant: ['tabular-nums'],
+      flexShrink: 0,
+      ...fonts.medium,
+    },
+    ringsCol: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      flexShrink: 0,
+    },
+    dropdownOverlay: {
+      flex: 1,
+      justifyContent: 'center',
+      paddingHorizontal: 40,
+      backgroundColor: c.modalOverlay,
+    },
+    dropdownMenu: {
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.modalBg,
+      padding: 6,
+      gap: spacing.xxs,
+    },
+    dropdownItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+      borderRadius: radii.md,
+    },
+    dropdownItemActive: {
+      backgroundColor: c.primaryBgSubtle,
+    },
+    dropdownItemText: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.semibold,
+    },
+    dropdownItemTextActive: {
+      color: c.primaryText,
+      ...fonts.bold,
+    },
+  });

@@ -26,8 +26,8 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import type { User as SupabaseUser } from '@supabase/supabase-js';
 
-import { ThemeProvider, useTheme } from './src/ThemeContext';
-import { darkColors, fontSizes } from './src/theme';
+import { ThemeProvider, useTheme, useThemedStyles } from './src/ThemeContext';
+import { ColorPalette, darkColors, fontSizes, fonts, radii, spacing } from './src/theme';
 import {
   fetchRouterStatusAPI,
   fetchRouterProfilesWithUserAPI,
@@ -97,6 +97,7 @@ export const useUser = () => React.useContext(UserContext);
 function AppInner() {
   const { userData, userEmail } = useUser();
   const { mode, colors, toggleTheme } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const pagerRef = useRef<PagerView>(null);
 
@@ -223,27 +224,22 @@ function AppInner() {
 
   if (isInitialLoading) {
     return (
-      <View style={[local.centered, { backgroundColor: colors.background }]}>
+      <View style={s.centered}>
         <BrandLogo size={54} iconSize={28} />
-        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 18 }} />
-        <Text style={{ color: colors.textMuted, fontSize: fontSizes.xs, marginTop: 10 }}>Loading routers...</Text>
+        <ActivityIndicator size="large" color={colors.primary} style={s.loadingSpinner} />
+        <Text style={s.loadingText}>Loading routers...</Text>
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
+    <View style={[s.screenRoot, { paddingTop: insets.top }]}>
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
 
       {/* ─── Global Top Header (matches mikman-app Header.tsx) ─── */}
-      <View
-        style={[
-          local.appHeader,
-          { backgroundColor: colors.headerBg, borderBottomColor: colors.glassBorder },
-        ]}
-      >
-        <View style={local.headerLeft}>
-          <TouchableOpacity onPress={() => setMenuOpen(true)} style={local.headerIconBtn}>
+      <View style={s.appHeader}>
+        <View style={s.headerLeft}>
+          <TouchableOpacity onPress={() => setMenuOpen(true)} style={s.headerIconBtn}>
             <Ionicons name="menu" size={22} color={colors.foreground} />
           </TouchableOpacity>
           <TouchableOpacity onPress={disconnectRouter} activeOpacity={0.75}>
@@ -251,8 +247,8 @@ function AppInner() {
           </TouchableOpacity>
         </View>
 
-        <View style={local.headerRight}>
-          <TouchableOpacity onPress={toggleTheme} style={local.headerIconBtn}>
+        <View style={s.headerRight}>
+          <TouchableOpacity onPress={toggleTheme} style={s.headerIconBtn}>
             <Ionicons
               name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'}
               size={20}
@@ -261,39 +257,33 @@ function AppInner() {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setOverlayPage(overlayPage === 'account' ? 'none' : 'account')}
-            style={[local.avatarBtn, { backgroundColor: colors.primaryBgSubtle }]}
+            style={s.avatarBtn}
           >
-            <Text style={{ color: colors.primaryText, fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-ExtraBold' , includeFontPadding: false}}>
-              {userInitial}
-            </Text>
+            <Text style={s.avatarText}>{userInitial}</Text>
           </TouchableOpacity>
         </View>
       </View>
 
       {/* ─── Router Status & Switcher Sub-Header (matches RouterStatusHeader.tsx) ─── */}
       {isRouterConnected && overlayPage !== 'account' ? (
-        <View
-          style={[
-            local.statusHeader,
-            { backgroundColor: colors.cardBg, borderBottomColor: colors.glassBorder },
-          ]}
-        >
+        <View style={s.statusHeader}>
           <TouchableOpacity
             onPress={() => setSwitcherOpen(true)}
             activeOpacity={0.75}
-            style={[
-              local.switcherBtn,
-              { backgroundColor: colors.primaryBgSubtle, borderColor: 'transparent' },
-            ]}
+            style={s.switcherBtn}
           >
-            <Image source={getRouterAsset(activeRouter)!} style={{ width: 16, height: 16 }} resizeMode="contain" />
-            <Text style={[local.switcherText, { color: colors.foreground }]} numberOfLines={1}>
+            <Image source={getRouterAsset(activeRouter)!} style={s.switcherIcon} resizeMode="contain" />
+            <Text style={s.switcherText} numberOfLines={1}>
               {routerDisplayName}
             </Text>
             <View
               style={[
-                local.statusDot,
-                { backgroundColor: routerStatus == null ? colors.warning : isOnline ? colors.success : colors.danger },
+                s.statusDot,
+                routerStatus == null
+                  ? s.statusDotWarning
+                  : isOnline
+                  ? s.statusDotSuccess
+                  : s.statusDotDanger,
               ]}
             />
             <Ionicons name="chevron-down" size={13} color={colors.textMuted} />
@@ -302,44 +292,36 @@ function AppInner() {
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            style={{ flex: 1 }}
-            contentContainerStyle={local.telemetryStrip}
+            style={s.flex1}
+            contentContainerStyle={s.telemetryStrip}
           >
             {isOnline && routerStatus ? (
               <>
-                <View style={local.telemetryItem}>
+                <View style={s.telemetryItem}>
                   <Ionicons name="people-outline" size={11} color={colors.primaryText} />
-                  <Text style={[local.telemetryText, { color: colors.foreground }]}>
-                    {routerStatus.activeUsers ?? 0}
-                  </Text>
+                  <Text style={s.telemetryText}>{routerStatus.activeUsers ?? 0}</Text>
                 </View>
                 {routerStatus.cpuLoad != null ? (
-                  <View style={local.telemetryItem}>
+                  <View style={s.telemetryItem}>
                     <Ionicons name="hardware-chip-outline" size={11} color={colors.warningText} />
-                    <Text style={[local.telemetryText, { color: colors.foreground }]}>
-                      {routerStatus.cpuLoad}%
-                    </Text>
+                    <Text style={s.telemetryText}>{routerStatus.cpuLoad}%</Text>
                   </View>
                 ) : null}
                 {routerStatus.uptime ? (
-                  <View style={local.telemetryItem}>
+                  <View style={s.telemetryItem}>
                     <Ionicons name="time-outline" size={11} color={colors.successText} />
-                    <Text style={[local.telemetryText, { color: colors.foreground }]}>
-                      {formatUptimeAPI(routerStatus.uptime)}
-                    </Text>
+                    <Text style={s.telemetryText}>{formatUptimeAPI(routerStatus.uptime)}</Text>
                   </View>
                 ) : null}
                 {routerStatus.temperature != null ? (
-                  <View style={local.telemetryItem}>
+                  <View style={s.telemetryItem}>
                     <Ionicons name="thermometer-outline" size={11} color={colors.dangerText} />
-                    <Text style={[local.telemetryText, { color: colors.foreground }]}>
-                      {routerStatus.temperature}°C
-                    </Text>
+                    <Text style={s.telemetryText}>{routerStatus.temperature}°C</Text>
                   </View>
                 ) : null}
               </>
             ) : (
-              <Text style={{ fontSize: fontSizes['3xs'], fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false, color: colors.textMuted }}>
+              <Text style={s.offlineText}>
                 {routerStatus == null ? 'Connecting...' : 'Offline'}
               </Text>
             )}
@@ -348,7 +330,7 @@ function AppInner() {
       ) : null}
 
       {/* ─── Main Viewport ─── */}
-      <View style={{ flex: 1 }}>
+      <View style={s.flex1}>
         {overlayPage === 'account' ? (
           <AccountScreen
             userEmail={userEmail}
@@ -373,11 +355,11 @@ function AppInner() {
           <PagerView
             key={activeRouter?.id || activeRouter?.name || 'router'}
             ref={pagerRef}
-            style={{ flex: 1 }}
+            style={s.flex1}
             initialPage={0}
             onPageSelected={(e) => setActiveTab(TABS[e.nativeEvent.position].key)}
           >
-            <View key="home" style={{ flex: 1 }}>
+            <View key="home" style={s.flex1}>
               <DashboardScreen
                 router={activeRouter}
                 status={routerStatus}
@@ -386,19 +368,19 @@ function AppInner() {
                 onOpenDevices={() => setOverlayPage('devices')}
               />
             </View>
-            <View key="vouchers" style={{ flex: 1 }}>
+            <View key="vouchers" style={s.flex1}>
               <VouchersScreen />
             </View>
-            <View key="profiles" style={{ flex: 1 }}>
+            <View key="profiles" style={s.flex1}>
               <VoucherProfilesScreen />
             </View>
-            <View key="revenue" style={{ flex: 1 }}>
+            <View key="revenue" style={s.flex1}>
               <RevenueScreen />
             </View>
-            <View key="users" style={{ flex: 1 }}>
+            <View key="users" style={s.flex1}>
               <UsersScreen />
             </View>
-            <View key="settings" style={{ flex: 1 }}>
+            <View key="settings" style={s.flex1}>
               <RouterSettingsScreen onRouterDeleted={disconnectRouter} />
             </View>
           </PagerView>
@@ -407,22 +389,13 @@ function AppInner() {
 
       {/* ─── Bottom Navigation Bar (only inside router, matches BottomNavBar.tsx) ─── */}
       {isRouterConnected && overlayPage === 'none' ? (
-        <View
-          style={[
-            local.bottomBar,
-            {
-              backgroundColor: colors.headerBg,
-              borderTopColor: colors.glassBorder,
-              paddingBottom: Math.max(8, insets.bottom),
-            },
-          ]}
-        >
+        <View style={[s.bottomBar, { paddingBottom: Math.max(8, insets.bottom) }]}>
           {TABS.map((tab, index) => {
             const active = activeTab === tab.key;
             return (
               <TouchableOpacity
                 key={tab.key}
-                style={local.tabBtn}
+                style={s.tabBtn}
                 onPress={() => {
                   setActiveTab(tab.key);
                   pagerRef.current?.setPage(index);
@@ -434,16 +407,7 @@ function AppInner() {
                   size={19}
                   color={active ? colors.primaryText : colors.textMuted}
                 />
-                <Text
-                  style={[
-                    local.tabText,
-                    {
-                      color: active ? colors.primaryText : colors.textMuted,
-                      fontFamily: active ? 'PlusJakartaSans-Bold' : 'PlusJakartaSans-Medium', includeFontPadding: false,
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
+                <Text style={[s.tabText, active && s.tabTextActive]} numberOfLines={1}>
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -454,42 +418,37 @@ function AppInner() {
 
       {/* ─── Slide-out Navigation Drawer (matches Sidebar.tsx) ─── */}
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <View style={[local.drawerOverlay, { backgroundColor: colors.modalOverlay }]}>
+        <View style={s.drawerOverlay}>
           <View
             style={[
-              local.drawerSheet,
-              {
-                backgroundColor: colors.modalBg,
-                borderRightColor: colors.glassBorder,
-                paddingTop: insets.top + 12,
-                paddingBottom: insets.bottom + 16,
-              },
+              s.drawerSheet,
+              { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 16 },
             ]}
           >
-            <View style={local.drawerHeader}>
+            <View style={s.drawerHeader}>
               <BrandLogo size={34} iconSize={18} showText textTitle="MIKMAN" subtitle="Menu" />
               <TouchableOpacity onPress={() => setMenuOpen(false)}>
                 <Ionicons name="close" size={22} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
 
-            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+            <ScrollView style={s.flex1} showsVerticalScrollIndicator={false}>
               {/* Account Card */}
               <TouchableOpacity
                 onPress={() => {
                   setMenuOpen(false);
                   setOverlayPage('account');
                 }}
-                style={[local.drawerAccount, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                style={s.drawerAccount}
               >
-                <View style={[local.avatarBtn, { backgroundColor: colors.primaryBgSubtle }]}>
-                  <Text style={{ color: colors.primaryText, fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false, fontSize: fontSizes.sm }}>{userInitial}</Text>
+                <View style={s.avatarBtn}>
+                  <Text style={s.drawerAvatarText}>{userInitial}</Text>
                 </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={{ color: colors.foreground, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, fontSize: fontSizes.sm }} numberOfLines={1}>
+                <View style={s.drawerAccountMeta}>
+                  <Text style={s.drawerAccountName} numberOfLines={1}>
                     {userData?.name || userEmail?.split('@')[0] || 'Account'}
                   </Text>
-                  <Text style={{ color: colors.textMuted, fontSize: fontSizes['2xs'] }} numberOfLines={1}>
+                  <Text style={s.drawerAccountEmail} numberOfLines={1}>
                     {userEmail}
                   </Text>
                 </View>
@@ -504,7 +463,6 @@ function AppInner() {
                   setMenuOpen(false);
                   disconnectRouter();
                 }}
-                colors={colors}
               />
               <DrawerLink
                 icon="person-outline"
@@ -514,13 +472,12 @@ function AppInner() {
                   setMenuOpen(false);
                   setOverlayPage('account');
                 }}
-                colors={colors}
               />
 
               {isRouterConnected ? (
                 <>
-                  <View style={[local.drawerDivider, { backgroundColor: colors.glassBorder }]} />
-                  <Text style={[local.drawerSectionLabel, { color: colors.textMuted }]}>ROUTER TOOLS</Text>
+                  <View style={s.drawerDivider} />
+                  <Text style={s.drawerSectionLabel}>ROUTER TOOLS</Text>
                   {TABS.map((tab) => (
                     <DrawerLink
                       key={tab.key}
@@ -531,7 +488,6 @@ function AppInner() {
                         setMenuOpen(false);
                         handleNavigateTab(tab.key);
                       }}
-                      colors={colors}
                     />
                   ))}
                   <DrawerLink
@@ -542,45 +498,36 @@ function AppInner() {
                       setMenuOpen(false);
                       setOverlayPage('devices');
                     }}
-                    colors={colors}
                   />
                 </>
               ) : null}
             </ScrollView>
 
-            <View style={[local.drawerFooter, { borderTopColor: colors.glassBorder }]}>
-              <TouchableOpacity
-                onPress={toggleTheme}
-                style={[local.drawerFooterBtn, { backgroundColor: colors.slateBtnBg }]}
-              >
+            <View style={s.drawerFooter}>
+              <TouchableOpacity onPress={toggleTheme} style={[s.drawerFooterBtn, s.drawerThemeBtn]}>
                 <Ionicons name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'} size={17} color={colors.white} />
-                <Text style={{ color: colors.white, fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
-                  {mode === 'dark' ? 'Light' : 'Dark'}
-                </Text>
+                <Text style={s.drawerFooterBtnText}>{mode === 'dark' ? 'Light' : 'Dark'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleSignOut}
-                style={[local.drawerFooterBtn, { backgroundColor: colors.danger }]}
-              >
+              <TouchableOpacity onPress={handleSignOut} style={[s.drawerFooterBtn, s.drawerSignOutBtn]}>
                 <Ionicons name="log-out-outline" size={17} color={colors.white} />
-                <Text style={{ color: colors.white, fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>Sign Out</Text>
+                <Text style={s.drawerFooterBtnText}>Sign Out</Text>
               </TouchableOpacity>
             </View>
           </View>
-          <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={() => setMenuOpen(false)} />
+          <TouchableOpacity style={s.flex1} activeOpacity={1} onPress={() => setMenuOpen(false)} />
         </View>
       </Modal>
 
       {/* ─── Router Switcher Modal ─── */}
       <Modal visible={switcherOpen} transparent animationType="fade" onRequestClose={() => setSwitcherOpen(false)}>
         <TouchableOpacity
-          style={[local.switcherOverlay, { backgroundColor: colors.modalOverlay }]}
+          style={s.switcherOverlay}
           activeOpacity={1}
           onPress={() => setSwitcherOpen(false)}
         >
-          <View style={[local.switcherCard, { backgroundColor: colors.modalBg, borderColor: colors.glassBorder }]}>
-            <Text style={[local.switcherTitle, { color: colors.textMuted }]}>SWITCH ROUTER</Text>
-            <ScrollView style={{ maxHeight: 280 }}>
+          <View style={s.switcherCard}>
+            <Text style={s.switcherTitle}>SWITCH ROUTER</Text>
+            <ScrollView style={s.switcherScroll}>
               {savedRouters.map((r) => {
                 const isCurrent = r.id === activeRouter?.id;
                 return (
@@ -590,13 +537,10 @@ function AppInner() {
                       setSwitcherOpen(false);
                       if (!isCurrent) connectRouter(r, false);
                     }}
-                    style={[
-                      local.switcherItem,
-                      isCurrent && { backgroundColor: colors.primaryBgSubtle },
-                    ]}
+                    style={[s.switcherItem, isCurrent && s.switcherItemActive]}
                   >
-                    <Image source={getRouterAsset(r)!} style={{ width: 18, height: 18 }} resizeMode="contain" />
-                    <Text style={{ flex: 1, color: colors.foreground, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, fontSize: fontSizes.sm }} numberOfLines={1}>
+                    <Image source={getRouterAsset(r)!} style={s.switcherItemIcon} resizeMode="contain" />
+                    <Text style={s.switcherItemName} numberOfLines={1}>
                       {r.name || r.id}
                     </Text>
                     {isCurrent ? <Ionicons name="checkmark" size={16} color={colors.primaryText} /> : null}
@@ -609,10 +553,10 @@ function AppInner() {
                 setSwitcherOpen(false);
                 disconnectRouter();
               }}
-              style={[local.allRoutersBtn, { borderTopColor: colors.glassBorder }]}
+              style={s.allRoutersBtn}
             >
               <Ionicons name="grid-outline" size={14} color={colors.textMuted} />
-              <Text style={{ color: colors.textMuted, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, fontSize: fontSizes.xs }}>All Routers</Text>
+              <Text style={s.allRoutersText}>All Routers</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -626,32 +570,19 @@ function DrawerLink({
   label,
   active,
   onPress,
-  colors,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   active: boolean;
   onPress: () => void;
-  colors: any;
 }) {
+  const { colors } = useTheme();
+  const s = useThemedStyles(makeStyles);
+
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={[
-        local.drawerLink,
-        active && { backgroundColor: colors.primaryBgSubtle },
-      ]}
-    >
+    <TouchableOpacity onPress={onPress} style={[s.drawerLink, active && s.drawerLinkActive]}>
       <Ionicons name={icon} size={18} color={active ? colors.primaryText : colors.textMuted} />
-      <Text
-        style={{
-          color: active ? colors.primaryText : colors.foreground,
-          fontSize: fontSizes.sm,
-          fontFamily: active ? 'PlusJakartaSans-ExtraBold' : 'PlusJakartaSans-SemiBold', includeFontPadding: false,
-        }}
-      >
-        {label}
-      </Text>
+      <Text style={[s.drawerLinkText, active && s.drawerLinkTextActive]}>{label}</Text>
     </TouchableOpacity>
   );
 }
@@ -662,6 +593,7 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
   const [authStatus, setAuthStatus] = useState<'pending' | 'approved' | 'expired' | null>(null);
   const [userData, setUserData] = useState<UserData | null>(null);
   const { colors } = useTheme();
+  const s = useThemedStyles(makeStyles);
 
   const evaluateUserStatus = async () => {
     try {
@@ -728,9 +660,9 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
 
   if (initializing) {
     return (
-      <View style={[local.centered, { backgroundColor: colors.background }]}>
+      <View style={s.centered}>
         <BrandLogo size={54} iconSize={28} />
-        <ActivityIndicator size="large" color={colors.primary} style={{ marginTop: 18 }} />
+        <ActivityIndicator size="large" color={colors.primary} style={s.loadingSpinner} />
       </View>
     );
   }
@@ -757,7 +689,7 @@ export default function App() {
 
   if (!fontsLoaded) {
     return (
-      <View style={[local.centered, { backgroundColor: darkColors.background }]}>
+      <View style={bootStyles.centered}>
         <ActivityIndicator size="large" color={darkColors.primary} />
       </View>
     );
@@ -774,165 +706,302 @@ export default function App() {
   );
 }
 
-const local = StyleSheet.create({
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  appHeader: {
-    height: 52,
-    paddingHorizontal: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  headerIconBtn: { padding: 4 },
-  avatarBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statusHeader: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  switcherBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
-    maxWidth: '42%',
-    flexShrink: 1,
-  },
-  switcherText: {
-    fontSize: fontSizes['2xs'],
-    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
-    flexShrink: 1,
-  },
-  statusDot: { width: 6, height: 6, borderRadius: 3 },
-  telemetryStrip: {
-    flexGrow: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 7,
-  },
-  telemetryItem: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
-  telemetryText: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-Medium',
-    includeFontPadding: false,
-    fontVariant: ['tabular-nums'],
-  },
-  bottomBar: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 8,
-  },
-  tabBtn: {
-    flex: 1,
-    alignItems: 'center',
-    gap: 3,
-  },
-  tabText: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
-  },
-  drawerOverlay: { flex: 1, flexDirection: 'row' },
-  drawerSheet: {
-    width: 270,
-    borderRightWidth: 1,
-    paddingHorizontal: 14,
-  },
-  drawerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 14,
-  },
-  drawerAccount: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 10,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  drawerLink: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 9,
-    marginBottom: 2,
-  },
-  drawerDivider: { height: 1, marginVertical: 10 },
-  drawerSectionLabel: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-    letterSpacing: 0.7,
-    paddingHorizontal: 10,
-    marginBottom: 6,
-  },
-  drawerFooter: {
-    flexDirection: 'row',
-    gap: 8,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  drawerFooterBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 9,
-    borderRadius: 9,
-  },
-  switcherOverlay: {
+const bootStyles = StyleSheet.create({
+  centered: {
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 28,
-  },
-  switcherCard: {
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
-  },
-  switcherTitle: {
-    fontSize: fontSizes['3xs'],
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-    letterSpacing: 0.7,
-    paddingHorizontal: 8,
-    marginBottom: 8,
-  },
-  switcherItem: {
-    flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: 8,
-  },
-  allRoutersBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingTop: 10,
-    marginTop: 6,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: darkColors.background,
   },
 });
+
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    flex1: { flex: 1 },
+    screenRoot: {
+      flex: 1,
+      backgroundColor: c.background,
+    },
+    centered: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      backgroundColor: c.background,
+    },
+    loadingSpinner: {
+      marginTop: 18,
+    },
+    loadingText: {
+      color: c.textMuted,
+      fontSize: fontSizes.xs,
+      marginTop: 10,
+      ...fonts.regular,
+    },
+    appHeader: {
+      height: 52,
+      paddingHorizontal: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.glassBorder,
+      backgroundColor: c.headerBg,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    headerLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    headerIconBtn: { padding: spacing.xs },
+    avatarBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: radii['2xl'],
+      backgroundColor: c.primaryBgSubtle,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarText: {
+      color: c.primaryText,
+      fontSize: fontSizes.xs,
+      ...fonts.extrabold,
+    },
+    statusHeader: {
+      paddingHorizontal: spacing.md,
+      paddingVertical: 7,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    switcherBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: 'transparent',
+      backgroundColor: c.primaryBgSubtle,
+      maxWidth: '42%',
+      flexShrink: 1,
+    },
+    switcherIcon: { width: 16, height: 16 },
+    switcherText: {
+      fontSize: fontSizes['2xs'],
+      color: c.foreground,
+      flexShrink: 1,
+      ...fonts.semibold,
+    },
+    statusDot: { width: 6, height: 6, borderRadius: 3 },
+    statusDotWarning: { backgroundColor: c.warning },
+    statusDotSuccess: { backgroundColor: c.success },
+    statusDotDanger: { backgroundColor: c.danger },
+    telemetryStrip: {
+      flexGrow: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: 7,
+    },
+    telemetryItem: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 0 },
+    telemetryText: {
+      fontSize: fontSizes['3xs'],
+      color: c.foreground,
+      fontVariant: ['tabular-nums'],
+      ...fonts.medium,
+    },
+    offlineText: {
+      fontSize: fontSizes['3xs'],
+      color: c.textMuted,
+      ...fonts.medium,
+    },
+    bottomBar: {
+      flexDirection: 'row',
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.glassBorder,
+      backgroundColor: c.headerBg,
+      paddingTop: spacing.sm,
+    },
+    tabBtn: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 3,
+    },
+    tabText: {
+      fontSize: fontSizes['3xs'],
+      color: c.textMuted,
+      ...fonts.medium,
+    },
+    tabTextActive: {
+      color: c.primaryText,
+      ...fonts.bold,
+    },
+    drawerOverlay: {
+      flex: 1,
+      flexDirection: 'row',
+      backgroundColor: c.modalOverlay,
+    },
+    drawerSheet: {
+      width: 270,
+      borderRightWidth: 1,
+      borderRightColor: c.glassBorder,
+      backgroundColor: c.modalBg,
+      paddingHorizontal: 14,
+    },
+    drawerHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: 14,
+    },
+    drawerAccount: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      padding: 10,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      marginBottom: spacing.md,
+    },
+    drawerAvatarText: {
+      color: c.primaryText,
+      fontSize: fontSizes.sm,
+      ...fonts.extrabold,
+    },
+    drawerAccountMeta: {
+      flex: 1,
+      minWidth: 0,
+    },
+    drawerAccountName: {
+      color: c.foreground,
+      fontSize: fontSizes.sm,
+      ...fonts.bold,
+    },
+    drawerAccountEmail: {
+      color: c.textMuted,
+      fontSize: fontSizes['2xs'],
+      ...fonts.regular,
+    },
+    drawerLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+      borderRadius: 9,
+      marginBottom: spacing.xxs,
+    },
+    drawerLinkActive: {
+      backgroundColor: c.primaryBgSubtle,
+    },
+    drawerLinkText: {
+      color: c.foreground,
+      fontSize: fontSizes.sm,
+      ...fonts.semibold,
+    },
+    drawerLinkTextActive: {
+      color: c.primaryText,
+      ...fonts.extrabold,
+    },
+    drawerDivider: {
+      height: 1,
+      marginVertical: 10,
+      backgroundColor: c.glassBorder,
+    },
+    drawerSectionLabel: {
+      fontSize: fontSizes['3xs'],
+      color: c.textMuted,
+      letterSpacing: 0.7,
+      paddingHorizontal: 10,
+      marginBottom: 6,
+      ...fonts.extrabold,
+    },
+    drawerFooter: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      paddingTop: spacing.md,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.glassBorder,
+    },
+    drawerFooterBtn: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingVertical: 9,
+      borderRadius: 9,
+    },
+    drawerThemeBtn: {
+      backgroundColor: c.slateBtnBg,
+    },
+    drawerSignOutBtn: {
+      backgroundColor: c.danger,
+    },
+    drawerFooterBtnText: {
+      color: c.white,
+      fontSize: fontSizes.xs,
+      ...fonts.bold,
+    },
+    switcherOverlay: {
+      flex: 1,
+      justifyContent: 'center',
+      paddingHorizontal: 28,
+      backgroundColor: c.modalOverlay,
+    },
+    switcherCard: {
+      borderRadius: radii['2xl'],
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.modalBg,
+      padding: spacing.md,
+    },
+    switcherTitle: {
+      fontSize: fontSizes['3xs'],
+      color: c.textMuted,
+      letterSpacing: 0.7,
+      paddingHorizontal: spacing.sm,
+      marginBottom: spacing.sm,
+      ...fonts.extrabold,
+    },
+    switcherScroll: {
+      maxHeight: 280,
+    },
+    switcherItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+      borderRadius: radii.md,
+    },
+    switcherItemActive: {
+      backgroundColor: c.primaryBgSubtle,
+    },
+    switcherItemIcon: { width: 18, height: 18 },
+    switcherItemName: {
+      flex: 1,
+      color: c.foreground,
+      fontSize: fontSizes.sm,
+      ...fonts.bold,
+    },
+    allRoutersBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      paddingTop: 10,
+      marginTop: 6,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.glassBorder,
+    },
+    allRoutersText: {
+      color: c.textMuted,
+      fontSize: fontSizes.xs,
+      ...fonts.bold,
+    },
+  });

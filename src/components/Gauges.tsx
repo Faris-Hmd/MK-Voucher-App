@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
-import { darkColors, fontSizes } from '../theme';
+import { useTheme } from '../ThemeContext';
+import { fontSizes, fonts } from '../theme';
 
 interface CircularRingProps {
   size: number;
@@ -31,8 +32,10 @@ export function CircularRing({
   centerFontSize = fontSizes.xs,
   subFontSize = fontSizes.micro,
   textColor,
-  subTextColor = darkColors.textMuted,
+  subTextColor,
 }: CircularRingProps) {
+  const { colors } = useTheme();
+  const resolvedSubTextColor = subTextColor ?? colors.textMuted;
   const clamped = Math.min(100, Math.max(0, percent));
   const half = size / 2;
 
@@ -42,62 +45,48 @@ export function CircularRing({
   const leftDeg = clamped > 50 ? ((clamped - 50) / 50) * 180 - 180 : -180;
 
   return (
-    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={[s.center, { width: size, height: size }]}>
       {/* Base track ring */}
       <View
-        style={{
-          position: 'absolute',
-          width: size,
-          height: size,
-          borderRadius: half,
-          borderWidth: strokeWidth,
-          borderColor: trackColor,
-        }}
+        style={[
+          s.abs,
+          {
+            width: size,
+            height: size,
+            borderRadius: half,
+            borderWidth: strokeWidth,
+            borderColor: trackColor,
+          },
+        ]}
       />
 
       {/* Right half clip */}
       {clamped > 0 && (
-        <View
-          style={{
-            position: 'absolute',
-            top: 0,
-            right: 0,
-            width: half,
-            height: size,
-            overflow: 'hidden',
-          }}
-        >
+        <View style={[s.clipRight, { width: half, height: size }]}>
           <View
-            style={{
-              width: size,
-              height: size,
-              position: 'absolute',
-              left: -half,
-              top: 0,
-              transform: [{ rotate: `${rightDeg}deg` }],
-            }}
-          >
-            <View
-              style={{
-                position: 'absolute',
-                right: 0,
-                top: 0,
-                width: half,
+            style={[
+              s.absTop,
+              {
+                width: size,
                 height: size,
-                overflow: 'hidden',
-              }}
-            >
+                left: -half,
+                transform: [{ rotate: `${rightDeg}deg` }],
+              },
+            ]}
+          >
+            <View style={[s.clipRight, { width: half, height: size }]}>
               <View
-                style={{
-                  width: size,
-                  height: size,
-                  borderRadius: half,
-                  borderWidth: strokeWidth,
-                  borderColor: color,
-                  position: 'absolute',
-                  left: -half,
-                  top: 0,
-                }}
+                style={[
+                  s.absTop,
+                  {
+                    width: size,
+                    height: size,
+                    borderRadius: half,
+                    borderWidth: strokeWidth,
+                    borderColor: color,
+                    left: -half,
+                  },
+                ]}
               />
             </View>
           </View>
@@ -106,47 +95,29 @@ export function CircularRing({
 
       {/* Left half clip */}
       {clamped > 50 && (
-        <View
-          style={{
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            width: half,
-            height: size,
-            overflow: 'hidden',
-          }}
-        >
+        <View style={[s.clipLeft, { width: half, height: size }]}>
           <View
-            style={{
-              width: size,
-              height: size,
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              transform: [{ rotate: `${leftDeg}deg` }],
-            }}
-          >
-            <View
-              style={{
-                position: 'absolute',
-                left: 0,
-                top: 0,
-                width: half,
+            style={[
+              s.absTopLeft,
+              {
+                width: size,
                 height: size,
-                overflow: 'hidden',
-              }}
-            >
+                transform: [{ rotate: `${leftDeg}deg` }],
+              },
+            ]}
+          >
+            <View style={[s.clipLeft, { width: half, height: size }]}>
               <View
-                style={{
-                  width: size,
-                  height: size,
-                  borderRadius: half,
-                  borderWidth: strokeWidth,
-                  borderColor: color,
-                  position: 'absolute',
-                  left: 0,
-                  top: 0,
-                }}
+                style={[
+                  s.absTopLeft,
+                  {
+                    width: size,
+                    height: size,
+                    borderRadius: half,
+                    borderWidth: strokeWidth,
+                    borderColor: color,
+                  },
+                ]}
               />
             </View>
           </View>
@@ -154,28 +125,22 @@ export function CircularRing({
       )}
 
       {/* Center Content */}
-      <View style={local.center}>
+      <View style={s.center}>
         <Text
-          style={{
-            fontSize: centerFontSize,
-            color: textColor,
-            fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
-            fontVariant: ['tabular-nums'],
-            lineHeight: centerFontSize + 1,
-          }}
+          style={[
+            s.ringCenterText,
+            { fontSize: centerFontSize, color: textColor, lineHeight: centerFontSize + 1 },
+          ]}
           numberOfLines={1}
         >
           {centerText}
         </Text>
         {subLabel ? (
           <Text
-            style={{
-              fontSize: subFontSize,
-              color: subTextColor,
-              fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-              lineHeight: subFontSize + 1.5,
-              marginTop: 2,
-            }}
+            style={[
+              s.ringSubText,
+              { fontSize: subFontSize, color: resolvedSubTextColor, lineHeight: subFontSize + 1.5 },
+            ]}
             numberOfLines={1}
           >
             {subLabel}
@@ -217,9 +182,9 @@ export function SemiCircleArc({
   const deg = (clamped / 100) * 180 - 180;
 
   return (
-    <View style={{ width, height: height + 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+    <View style={[s.arcWrap, { width, height: height + 6 }]}>
       {/* Clipped top half container */}
-      <View style={{ width, height, overflow: 'hidden', position: 'absolute', top: 0, left: 0 }}>
+      <View style={[s.clipLeft, { width, height }]}>
         {/* Track semi-circle */}
         <View
           style={{
@@ -233,16 +198,12 @@ export function SemiCircleArc({
         {/* Filled arc rotated inside top half */}
         {clamped > 0 && (
           <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width,
-              height: width,
-              transform: [{ rotate: `${deg}deg` }],
-            }}
+            style={[
+              s.absTopLeft,
+              { width, height: width, transform: [{ rotate: `${deg}deg` }] },
+            ]}
           >
-            <View style={{ width, height, overflow: 'hidden' }}>
+            <View style={[s.overflowHidden, { width, height }]}>
               <View
                 style={{
                   width,
@@ -258,16 +219,7 @@ export function SemiCircleArc({
       </View>
 
       {/* Value centered at bottom of arc */}
-      <Text
-        style={{
-          fontSize,
-          color: textColor,
-          fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
-          fontVariant: ['tabular-nums'],
-        }}
-      >
-        {centerText}
-      </Text>
+      <Text style={[s.arcText, { fontSize, color: textColor }]}>{centerText}</Text>
     </View>
   );
 }
@@ -306,9 +258,11 @@ export function SegmentedPie({
   centerFontSize = fontSizes['2xs'],
   subFontSize = fontSizes.micro,
   textColor,
-  subTextColor = darkColors.textMuted,
+  subTextColor,
   innerRatio = 0.78,
 }: SegmentedPieProps) {
+  const { colors } = useTheme();
+  const resolvedSubTextColor = subTextColor ?? colors.textMuted;
   const evenSize = Math.round(size / 2) * 2;
   const half = evenSize / 2;
   const innerSize = Math.round((evenSize * innerRatio) / 2) * 2;
@@ -316,9 +270,9 @@ export function SegmentedPie({
   const midRadius = (evenSize + innerSize) / 4;
 
   const nonZero = slices
-    .map((s) => ({ value: Math.max(0, s.value), color: s.color }))
-    .filter((s) => s.value > 0);
-  const total = nonZero.reduce((sum, s) => sum + s.value, 0);
+    .map((sl) => ({ value: Math.max(0, sl.value), color: sl.color }))
+    .filter((sl) => sl.value > 0);
+  const total = nonZero.reduce((sum, sl) => sum + sl.value, 0);
 
   // Single 100% slice renders as a seamless solid ring with zero seams
   const fullCircleColor = nonZero.length === 1 && total > 0 ? nonZero[0].color : null;
@@ -333,33 +287,33 @@ export function SegmentedPie({
 
   if (!fullCircleColor && total > 0) {
     let cursor = 0;
-    nonZero.forEach((s, idx) => {
+    nonZero.forEach((sl, idx) => {
       const isLast = idx === nonZero.length - 1;
-      const rawSweep = isLast ? Math.max(0, 360 - cursor) : (s.value / total) * 360;
+      const rawSweep = isLast ? Math.max(0, 360 - cursor) : (sl.value / total) * 360;
 
       if (rawSweep <= insetDeg * 2 + 1) {
         // Tiny slice: render a single crisp rounded dot at its midpoint
-        caps.push({ deg: cursor + rawSweep / 2, color: s.color });
+        caps.push({ deg: cursor + rawSweep / 2, color: sl.color });
       } else {
         const arcStart = cursor + insetDeg;
         const arcEnd = cursor + rawSweep - insetDeg;
         const arcSweep = arcEnd - arcStart;
 
         if (arcSweep <= 180) {
-          wedges.push({ startDeg: arcStart, sweepDeg: arcSweep, color: s.color });
+          wedges.push({ startDeg: arcStart, sweepDeg: arcSweep, color: sl.color });
         } else {
-          wedges.push({ startDeg: arcStart, sweepDeg: 180, color: s.color });
+          wedges.push({ startDeg: arcStart, sweepDeg: 180, color: sl.color });
           const overlap = 2;
           wedges.push({
             startDeg: arcStart + 180 - overlap,
             sweepDeg: Math.min(180, arcSweep - 180 + overlap),
-            color: s.color,
+            color: sl.color,
           });
         }
 
         // Smooth rounded Apple-ring caps at both ends of the segment
-        caps.push({ deg: arcStart, color: s.color });
-        caps.push({ deg: arcEnd, color: s.color });
+        caps.push({ deg: arcStart, color: sl.color });
+        caps.push({ deg: arcEnd, color: sl.color });
       }
 
       cursor += rawSweep;
@@ -367,57 +321,49 @@ export function SegmentedPie({
   }
 
   return (
-    <View style={{ width: evenSize, height: evenSize, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={[s.center, { width: evenSize, height: evenSize }]}>
       {/* Base ring track */}
       <View
-        style={{
-          position: 'absolute',
-          width: evenSize,
-          height: evenSize,
-          borderRadius: half,
-          backgroundColor: fullCircleColor || trackColor,
-          overflow: 'hidden',
-        }}
+        style={[
+          s.abs,
+          s.overflowHidden,
+          {
+            width: evenSize,
+            height: evenSize,
+            borderRadius: half,
+            backgroundColor: fullCircleColor || trackColor,
+          },
+        ]}
       >
         {wedges.map((w, idx) => (
           <View
             key={`w_${idx}`}
-            style={{
-              position: 'absolute',
-              width: evenSize,
-              height: evenSize,
-              transform: [{ rotate: `${w.startDeg}deg` }],
-            }}
-          >
-            <View
-              style={{
-                position: 'absolute',
-                top: 0,
-                right: 0,
-                width: half,
+            style={[
+              s.abs,
+              {
+                width: evenSize,
                 height: evenSize,
-                overflow: 'hidden',
-              }}
-            >
+                transform: [{ rotate: `${w.startDeg}deg` }],
+              },
+            ]}
+          >
+            <View style={[s.clipRight, { width: half, height: evenSize }]}>
               <View
-                style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: -half,
-                  width: evenSize,
-                  height: evenSize,
-                  transform: [{ rotate: `${w.sweepDeg - 180}deg` }],
-                }}
+                style={[
+                  s.absTop,
+                  {
+                    left: -half,
+                    width: evenSize,
+                    height: evenSize,
+                    transform: [{ rotate: `${w.sweepDeg - 180}deg` }],
+                  },
+                ]}
               >
                 <View
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    right: 0,
-                    width: half,
-                    height: evenSize,
-                    backgroundColor: w.color,
-                  }}
+                  style={[
+                    s.absTopRight,
+                    { width: half, height: evenSize, backgroundColor: w.color },
+                  ]}
                 />
               </View>
             </View>
@@ -427,74 +373,63 @@ export function SegmentedPie({
 
       {/* Inner cutout */}
       <View
-        style={{
-          position: 'absolute',
-          width: innerSize,
-          height: innerSize,
-          borderRadius: innerSize / 2,
-          backgroundColor: innerBgColor,
-        }}
+        style={[
+          s.abs,
+          {
+            width: innerSize,
+            height: innerSize,
+            borderRadius: innerSize / 2,
+            backgroundColor: innerBgColor,
+          },
+        ]}
       />
 
       {/* Smooth rounded end-caps (rendered above inner cutout so caps sit flush on ring track) */}
-      {caps.map((c, idx) => (
+      {caps.map((cap, idx) => (
         <View
           key={`c_${idx}`}
           pointerEvents="none"
-          style={{
-            position: 'absolute',
-            width: evenSize,
-            height: evenSize,
-            transform: [{ rotate: `${c.deg}deg` }],
-          }}
+          style={[
+            s.abs,
+            {
+              width: evenSize,
+              height: evenSize,
+              transform: [{ rotate: `${cap.deg}deg` }],
+            },
+          ]}
         >
           <View
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: half - strokeWidth / 2,
-              width: strokeWidth,
-              height: strokeWidth,
-              borderRadius: strokeWidth / 2,
-              backgroundColor: c.color,
-            }}
+            style={[
+              s.absTop,
+              {
+                left: half - strokeWidth / 2,
+                width: strokeWidth,
+                height: strokeWidth,
+                borderRadius: strokeWidth / 2,
+                backgroundColor: cap.color,
+              },
+            ]}
           />
         </View>
       ))}
 
       {/* Center total count */}
-      <View
-        style={{
-          width: innerSize,
-          height: innerSize,
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
+      <View style={[s.center, { width: innerSize, height: innerSize }]}>
         <Text
-          style={{
-            fontSize: centerFontSize,
-            color: textColor,
-            fontFamily: 'PlusJakartaSans-Medium',
-            includeFontPadding: false,
-            fontVariant: ['tabular-nums'],
-            lineHeight: centerFontSize + 1,
-          }}
+          style={[
+            s.ringCenterText,
+            { fontSize: centerFontSize, color: textColor, lineHeight: centerFontSize + 1 },
+          ]}
           numberOfLines={1}
         >
           {centerText}
         </Text>
         {subLabel ? (
           <Text
-            style={{
-              fontSize: subFontSize,
-              color: subTextColor,
-              fontFamily: 'PlusJakartaSans-Regular',
-              includeFontPadding: false,
-              textTransform: 'uppercase',
-              letterSpacing: 0.2,
-              marginTop: 1,
-            }}
+            style={[
+              s.pieSubText,
+              { fontSize: subFontSize, color: resolvedSubTextColor },
+            ]}
             numberOfLines={1}
           >
             {subLabel}
@@ -505,9 +440,63 @@ export function SegmentedPie({
   );
 }
 
-const local = StyleSheet.create({
+const s = StyleSheet.create({
   center: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  abs: {
+    position: 'absolute',
+  },
+  absTop: {
+    position: 'absolute',
+    top: 0,
+  },
+  absTopLeft: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+  absTopRight: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+  },
+  clipRight: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    overflow: 'hidden',
+  },
+  clipLeft: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    overflow: 'hidden',
+  },
+  overflowHidden: {
+    overflow: 'hidden',
+  },
+  arcWrap: {
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  ringCenterText: {
+    ...fonts.medium,
+    fontVariant: ['tabular-nums'],
+  },
+  ringSubText: {
+    ...fonts.bold,
+    marginTop: 2,
+  },
+  arcText: {
+    ...fonts.semibold,
+    fontVariant: ['tabular-nums'],
+  },
+  pieSubText: {
+    ...fonts.regular,
+    textTransform: 'uppercase',
+    letterSpacing: 0.2,
+    marginTop: 1,
   },
 });

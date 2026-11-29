@@ -12,8 +12,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { useTheme } from '../ThemeContext';
-import { fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import PageHeaderCard from '../components/PageHeaderCard';
 import BottomDrawer from '../components/BottomDrawer';
 import { loadConfig, RouterConfig } from '../store';
@@ -46,6 +46,7 @@ export default function RouterSettingsScreen({
   onRouterDeleted?: () => void;
 }) {
   const { colors, styles } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const [router, setRouter] = useState<RouterConfig | null>(null);
   const [status, setStatus] = useState<RouterStatusResponse | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -246,12 +247,15 @@ export default function RouterSettingsScreen({
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={local.container}
+      style={s.scroll}
+      contentContainerStyle={s.container}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => { setRefreshing(true); loadData(); }}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadData();
+          }}
           tintColor={colors.primary}
           colors={[colors.primary]}
           progressBackgroundColor={colors.cardBg}
@@ -267,39 +271,36 @@ export default function RouterSettingsScreen({
       {/* Hardware Summary */}
       {status?.online ? (
         <View style={styles.card}>
-          <Text style={[local.sectionTitle, { color: colors.foreground }]}>Router Hardware</Text>
-          <View style={local.hwGrid}>
-            <HwStat label="Board" value={status.resources?.['board-name'] || 'MikroTik'} colors={colors} />
-            <HwStat label="RouterOS" value={status.resources?.version || '7.x'} colors={colors} />
-            <HwStat label="CPU" value={status.cpuLoad != null ? `${status.cpuLoad}%` : '—'} colors={colors} />
-            <HwStat label="RAM" value={memUsed != null && memTotal ? `${memUsed}/${memTotal}MB` : '—'} colors={colors} />
-            <HwStat label="Uptime" value={formatUptimeAPI(status.uptime)} colors={colors} />
-            <HwStat label="Temp" value={status.temperature != null ? `${status.temperature}°C` : '—'} colors={colors} />
+          <Text style={s.sectionTitle}>Router Hardware</Text>
+          <View style={s.hwGrid}>
+            <HwStat label="Board" value={status.resources?.['board-name'] || 'MikroTik'} />
+            <HwStat label="RouterOS" value={status.resources?.version || '7.x'} />
+            <HwStat label="CPU" value={status.cpuLoad != null ? `${status.cpuLoad}%` : '—'} />
+            <HwStat label="RAM" value={memUsed != null && memTotal ? `${memUsed}/${memTotal}MB` : '—'} />
+            <HwStat label="Uptime" value={formatUptimeAPI(status.uptime)} />
+            <HwStat label="Temp" value={status.temperature != null ? `${status.temperature}°C` : '—'} />
           </View>
         </View>
       ) : null}
 
       {/* Router Info */}
       <View style={styles.card}>
-        <Text style={[local.sectionTitle, { color: colors.foreground }]}>Router Information</Text>
+        <Text style={s.sectionTitle}>Router Information</Text>
 
         <Text style={styles.label}>Router Name</Text>
         <TextInput value={name} onChangeText={setName} style={styles.input} placeholderTextColor={colors.textMuted} />
 
         <Text style={styles.label}>Hardware Model</Text>
-        <View style={local.modelGrid}>
+        <View style={s.modelGrid}>
           {HARDWARE_MODELS.map((m) => {
             const active = model === m.value;
             return (
               <TouchableOpacity
                 key={m.value}
                 onPress={() => setModel(m.value)}
-                style={[
-                  local.modelChip,
-                  { backgroundColor: active ? colors.primary : colors.slateBtnBg },
-                ]}
+                style={[s.modelChip, active && s.modelChipActive]}
               >
-                <Text style={{ color: colors.white, fontSize: fontSizes['2xs'], fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>{m.label}</Text>
+                <Text style={s.modelChipText}>{m.label}</Text>
               </TouchableOpacity>
             );
           })}
@@ -319,7 +320,7 @@ export default function RouterSettingsScreen({
 
       {/* Wi-Fi SSID */}
       <View style={styles.card}>
-        <Text style={[local.sectionTitle, { color: colors.foreground }]}>Wi-Fi SSID</Text>
+        <Text style={s.sectionTitle}>Wi-Fi SSID</Text>
         <Text style={styles.label}>Broadcast Network Name</Text>
         <TextInput value={wifiSsid} onChangeText={setWifiSsid} style={styles.input} placeholder="e.g. Cafe-WiFi" placeholderTextColor={colors.textMuted} />
         <TouchableOpacity
@@ -333,7 +334,7 @@ export default function RouterSettingsScreen({
 
       {/* Branding */}
       <View style={styles.card}>
-        <Text style={[local.sectionTitle, { color: colors.foreground }]}>Portal & Card Branding</Text>
+        <Text style={s.sectionTitle}>Portal & Card Branding</Text>
         <Text style={styles.label}>Hotspot Login Portal Title</Text>
         <TextInput value={hotspotName} onChangeText={setHotspotName} style={styles.input} placeholder="Optional custom title" placeholderTextColor={colors.textMuted} />
         <Text style={styles.label}>Printed Voucher Card Label</Text>
@@ -348,14 +349,16 @@ export default function RouterSettingsScreen({
       </View>
 
       {/* Provisioning Tools */}
-      <View style={[styles.card, { gap: 10 }]}>
-        <Text style={[local.sectionTitle, { color: colors.foreground, marginBottom: 0 }]}>Provisioning Tools</Text>
+      <View style={[styles.card, s.toolsCard]}>
+        <Text style={[s.sectionTitle, s.sectionTitleNoMargin]}>Provisioning Tools</Text>
         <TouchableOpacity
           disabled={provServer}
           onPress={handleProvisionServer}
           style={[styles.buttonSlate, provServer && styles.buttonDisabled]}
         >
-          {provServer ? <ActivityIndicator color={colors.white} /> : (
+          {provServer ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
             <>
               <Ionicons name="server-outline" size={16} color={colors.white} />
               <Text style={styles.buttonText}>Provision Hotspot Server</Text>
@@ -368,7 +371,9 @@ export default function RouterSettingsScreen({
           onPress={handleProvisionFiles}
           style={[styles.buttonSlate, provFiles && styles.buttonDisabled]}
         >
-          {provFiles ? <ActivityIndicator color={colors.white} /> : (
+          {provFiles ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
             <>
               <Ionicons name="cloud-upload-outline" size={16} color={colors.white} />
               <Text style={styles.buttonText}>Upload Hotspot Portal Files</Text>
@@ -381,7 +386,9 @@ export default function RouterSettingsScreen({
           onPress={handleGenerateScript}
           style={[styles.button, genScript && styles.buttonDisabled]}
         >
-          {genScript ? <ActivityIndicator color={colors.white} /> : (
+          {genScript ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
             <>
               <Ionicons name="terminal-outline" size={16} color={colors.white} />
               <Text style={styles.buttonText}>View RouterOS Setup Script</Text>
@@ -391,14 +398,16 @@ export default function RouterSettingsScreen({
       </View>
 
       {/* Danger Zone */}
-      <View style={[styles.card, { borderColor: colors.dangerBorderSubtle }]}>
-        <Text style={[local.sectionTitle, { color: colors.dangerText }]}>Danger Zone</Text>
+      <View style={[styles.card, s.dangerCard]}>
+        <Text style={[s.sectionTitle, s.dangerTitle]}>Danger Zone</Text>
         <TouchableOpacity
           disabled={deleting}
           onPress={handleDeleteRouter}
           style={[styles.buttonDanger, deleting && styles.buttonDisabled]}
         >
-          {deleting ? <ActivityIndicator color={colors.white} /> : (
+          {deleting ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
             <>
               <Ionicons name="trash-outline" size={16} color={colors.white} />
               <Text style={styles.buttonText}>Delete Router</Text>
@@ -421,55 +430,83 @@ export default function RouterSettingsScreen({
                 Alert.alert('Copied', 'Script copied to clipboard.');
               }
             }}
-            style={[styles.button, local.drawerPrimaryBtn]}
+            style={[styles.button, s.drawerPrimaryBtn]}
           >
             <Ionicons name="copy-outline" size={16} color={colors.white} />
             <Text style={styles.buttonText}>Copy Script</Text>
           </TouchableOpacity>
         }
       >
-        <View style={[local.scriptBox, { backgroundColor: colors.inputBg, borderColor: colors.glassBorder }]}>
-          <Text style={{ fontFamily: 'monospace', fontSize: fontSizes['2xs'], color: colors.foreground }}>{scriptText}</Text>
+        <View style={s.scriptBox}>
+          <Text style={s.scriptText}>{scriptText}</Text>
         </View>
       </BottomDrawer>
     </ScrollView>
   );
 }
 
-function HwStat({ label, value, colors }: { label: string; value: string; colors: any }) {
+function HwStat({ label, value }: { label: string; value: string }) {
+  const s = useThemedStyles(makeStyles);
   return (
-    <View style={{ width: '48%', paddingVertical: 4 }}>
-      <Text style={{ fontSize: fontSizes['3xs'], color: colors.textMuted, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>{label}</Text>
-      <Text style={{ fontSize: fontSizes.sm, color: colors.foreground, fontFamily: 'PlusJakartaSans-ExtraBold' , includeFontPadding: false}} numberOfLines={1}>
+    <View style={s.hwStatItem}>
+      <Text style={s.hwStatLabel}>{label}</Text>
+      <Text style={s.hwStatVal} numberOfLines={1}>
         {value}
       </Text>
     </View>
   );
 }
 
-const local = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 32 },
-  refreshBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sectionTitle: {
-    fontSize: fontSizes.base,
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-    marginBottom: 12,
-  },
-  hwGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-  modelGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  modelChip: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8 },
-  drawerPrimaryBtn: {
-    minHeight: 44,
-  },
-  scriptBox: {
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 12,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    scroll: { flex: 1, backgroundColor: c.background },
+    container: { padding: spacing.md, paddingBottom: spacing['3xl'] },
+    sectionTitle: {
+      fontSize: fontSizes.base,
+      color: c.foreground,
+      marginBottom: spacing.md,
+      ...fonts.extrabold,
+    },
+    sectionTitleNoMargin: { marginBottom: 0 },
+    toolsCard: { gap: 10 },
+    dangerCard: { borderColor: c.dangerBorderSubtle },
+    dangerTitle: { color: c.dangerText },
+    hwGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
+    hwStatItem: { width: '48%', paddingVertical: spacing.xs },
+    hwStatLabel: {
+      fontSize: fontSizes['3xs'],
+      color: c.textMuted,
+      ...fonts.medium,
+    },
+    hwStatVal: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.extrabold,
+    },
+    modelGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.md },
+    modelChip: {
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: radii.md,
+      backgroundColor: c.slateBtnBg,
+    },
+    modelChipActive: { backgroundColor: c.primary },
+    modelChipText: {
+      color: c.white,
+      fontSize: fontSizes['2xs'],
+      ...fonts.bold,
+    },
+    drawerPrimaryBtn: { minHeight: 44 },
+    scriptBox: {
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.inputBg,
+      padding: spacing.md,
+    },
+    scriptText: {
+      fontSize: fontSizes['2xs'],
+      color: c.foreground,
+      ...fonts.mono,
+    },
+  });

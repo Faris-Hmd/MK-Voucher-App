@@ -11,8 +11,8 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../ThemeContext';
-import { fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import PageHeaderCard from '../components/PageHeaderCard';
 import StatCard from '../components/StatCard';
 import BottomDrawer from '../components/BottomDrawer';
@@ -39,6 +39,7 @@ interface DeviceItem {
 
 export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
   const { colors, styles } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [bindings, setBindings] = useState<any[]>([]);
@@ -188,12 +189,15 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={local.container}
+      style={s.scroll}
+      contentContainerStyle={s.container}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => { setRefreshing(true); loadAll(true); }}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadAll(true);
+          }}
           tintColor={colors.primary}
           colors={[colors.primary]}
           progressBackgroundColor={colors.cardBg}
@@ -206,17 +210,14 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
         subtitle="IP Bindings & Access Points"
         rightElement={
           onBack ? (
-            <TouchableOpacity
-              onPress={onBack}
-              style={[local.headerBtn, { backgroundColor: colors.slateBtnBg }]}
-            >
+            <TouchableOpacity onPress={onBack} style={s.headerBtn}>
               <Ionicons name="arrow-back" size={14} color={colors.white} />
             </TouchableOpacity>
           ) : undefined
         }
       />
 
-      <View style={local.statsRow}>
+      <View style={s.statsRow}>
         <StatCard
           icon="hardware-chip-outline"
           label="Total"
@@ -235,28 +236,28 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
         <StatCard icon="wifi-outline" label="Online" value={onlineCount} iconColor={colors.primaryText} />
       </View>
 
-      <View style={[local.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+      <View style={s.searchBox}>
         <Ionicons name="search-outline" size={16} color={colors.textMuted} />
         <TextInput
           value={search}
           onChangeText={setSearch}
           placeholder="Search name, IP, or MAC..."
           placeholderTextColor={colors.textMuted}
-          style={[local.searchInput, { color: colors.foreground }]}
+          style={s.searchInput}
         />
       </View>
 
       {loading ? (
-        <View style={local.center}>
+        <View style={s.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : filtered.length === 0 ? (
-        <View style={[local.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+        <View style={s.emptyCard}>
           <Ionicons name="radio-outline" size={28} color={colors.textMuted} />
-          <Text style={[local.emptyTitle, { color: colors.foreground }]}>No devices found</Text>
+          <Text style={s.emptyTitle}>No devices found</Text>
         </View>
       ) : (
-        <View style={{ gap: 8 }}>
+        <View style={s.list}>
           {filtered.map((device) => {
             const pfRule = device.ip ? portForwardMap.get(device.ip) : null;
             return (
@@ -264,38 +265,27 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
                 key={device.mac}
                 activeOpacity={0.75}
                 onPress={() => setSelected(device)}
-                style={[local.deviceCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                style={s.deviceCard}
               >
-                <View style={[local.deviceIcon, { backgroundColor: device.isBypassed ? colors.successBgSubtle : colors.secondary }]}>
+                <View style={[s.deviceIcon, device.isBypassed && s.deviceIconBypassed]}>
                   <Ionicons
                     name={device.isBypassed ? 'shield-checkmark' : 'hardware-chip-outline'}
                     size={16}
                     color={device.isBypassed ? colors.successText : colors.textMuted}
                   />
                 </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                    <View
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: 4,
-                        backgroundColor: device.isOnline ? colors.success : colors.textDim,
-                      }}
-                    />
-                    <Text style={[local.deviceName, { color: colors.foreground }]} numberOfLines={1}>
+                <View style={s.deviceInfo}>
+                  <View style={s.deviceNameRow}>
+                    <View style={[s.onlineDot, device.isOnline && s.onlineDotActive]} />
+                    <Text style={s.deviceName} numberOfLines={1}>
                       {device.name || device.ip || device.mac}
                     </Text>
                   </View>
-                  <Text style={[local.deviceMeta, { color: colors.textMuted }]} numberOfLines={1}>
+                  <Text style={s.deviceMeta} numberOfLines={1}>
                     {device.ip || 'No IP'} · {device.mac.toUpperCase()}
                   </Text>
                 </View>
-                {pfRule ? (
-                  <Text style={{ fontSize: fontSizes['2xs'], fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, color: colors.primaryText }}>
-                    :{pfRule.dstPort}
-                  </Text>
-                ) : null}
+                {pfRule ? <Text style={s.portTag}>:{pfRule.dstPort}</Text> : null}
                 <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
               </TouchableOpacity>
             );
@@ -312,19 +302,14 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
         heightRatio={0.62}
         footer={
           selected ? (
-            <View style={{ gap: 8 }}>
+            <View style={s.drawerFooter}>
               {selected.ip ? (
                 <TouchableOpacity
                   disabled={busy}
                   onPress={() => handleTogglePortForward(selected)}
                   style={[
-                    styles.button,
-                    {
-                      backgroundColor: portForwardMap.has(selected.ip)
-                        ? colors.slateBtnBg
-                        : colors.primary,
-                      minHeight: 44,
-                    },
+                    portForwardMap.has(selected.ip) ? styles.buttonSlate : styles.button,
+                    s.drawerPrimaryBtn,
                     busy && styles.buttonDisabled,
                   ]}
                 >
@@ -339,9 +324,8 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
                 disabled={busy}
                 onPress={() => handleToggleBypass(selected)}
                 style={[
-                  styles.button,
-                  local.drawerPrimaryBtn,
-                  { backgroundColor: selected.isBypassed ? colors.danger : colors.success },
+                  selected.isBypassed ? styles.buttonDanger : styles.buttonSuccess,
+                  s.drawerPrimaryBtn,
                   busy && styles.buttonDisabled,
                 ]}
               >
@@ -365,11 +349,11 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
         }
       >
         {selected ? (
-          <View style={[local.detailBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-            <DetailRow label="IP Address" value={selected.ip || '—'} colors={colors} />
-            <DetailRow label="MAC Address" value={selected.mac.toUpperCase()} colors={colors} />
-            <DetailRow label="Status" value={selected.isOnline ? 'Online' : 'Offline'} colors={colors} />
-            <DetailRow label="Hotspot Bypass" value={selected.isBypassed ? 'Bypassed' : 'Standard'} colors={colors} />
+          <View style={s.detailBox}>
+            <DetailRow label="IP Address" value={selected.ip || '—'} />
+            <DetailRow label="MAC Address" value={selected.mac.toUpperCase()} />
+            <DetailRow label="Status" value={selected.isOnline ? 'Online' : 'Offline'} />
+            <DetailRow label="Hotspot Bypass" value={selected.isBypassed ? 'Bypassed' : 'Standard'} />
           </View>
         ) : null}
       </BottomDrawer>
@@ -377,71 +361,139 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
   );
 }
 
-function DetailRow({ label, value, colors }: { label: string; value: string; colors: any }) {
+function DetailRow({ label, value }: { label: string; value: string }) {
+  const s = useThemedStyles(makeStyles);
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6 }}>
-      <Text style={{ fontSize: fontSizes.xs, color: colors.textMuted, fontFamily: 'PlusJakartaSans-Medium' , includeFontPadding: false}}>{label}</Text>
-      <Text style={{ fontSize: fontSizes.xs, color: colors.foreground, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false}}>
-        {value}
-      </Text>
+    <View style={s.detailRow}>
+      <Text style={s.detailLabel}>{label}</Text>
+      <Text style={s.detailValue}>{value}</Text>
     </View>
   );
 }
 
-const local = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 28 },
-  headerBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 12,
-  },
-  searchBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    height: 42,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  searchInput: { flex: 1, fontSize: fontSizes.sm, fontFamily: 'PlusJakartaSans-Regular' , includeFontPadding: false},
-  center: { paddingVertical: 40, alignItems: 'center' },
-  emptyCard: {
-    padding: 28,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    gap: 8,
-  },
-  emptyTitle: { fontSize: fontSizes.base, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false},
-  deviceCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  deviceIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deviceName: { fontSize: fontSizes.sm, fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false, flex: 1 },
-  deviceMeta: { fontSize: fontSizes['2xs'], fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false, marginTop: 2 },
-  drawerPrimaryBtn: {
-    minHeight: 44,
-  },
-  detailBox: { borderRadius: 12, borderWidth: 1, padding: 12 },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    scroll: { flex: 1, backgroundColor: c.background },
+    container: { padding: spacing.md, paddingBottom: 28 },
+    headerBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: radii.md,
+      backgroundColor: c.slateBtnBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    statsRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.sm,
+      marginBottom: spacing.md,
+    },
+    searchBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      height: 42,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      marginBottom: spacing.md,
+    },
+    searchInput: {
+      flex: 1,
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.regular,
+    },
+    center: { paddingVertical: 40, alignItems: 'center' },
+    emptyCard: {
+      padding: 28,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    emptyTitle: {
+      fontSize: fontSizes.base,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    list: { gap: spacing.sm },
+    deviceCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      padding: spacing.md,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+    },
+    deviceIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 9,
+      backgroundColor: c.secondary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    deviceIconBypassed: {
+      backgroundColor: c.successBgSubtle,
+    },
+    deviceInfo: { flex: 1, minWidth: 0 },
+    deviceNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    onlineDot: {
+      width: 7,
+      height: 7,
+      borderRadius: radii.xs,
+      backgroundColor: c.textDim,
+    },
+    onlineDotActive: {
+      backgroundColor: c.success,
+    },
+    deviceName: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      flex: 1,
+      ...fonts.bold,
+    },
+    deviceMeta: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      marginTop: spacing.xxs,
+      ...fonts.medium,
+    },
+    portTag: {
+      fontSize: fontSizes['2xs'],
+      color: c.primaryText,
+      ...fonts.bold,
+    },
+    drawerFooter: { gap: spacing.sm },
+    drawerPrimaryBtn: { minHeight: 44 },
+    detailBox: {
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      padding: spacing.md,
+    },
+    detailRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      paddingVertical: 6,
+    },
+    detailLabel: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      ...fonts.medium,
+    },
+    detailValue: {
+      fontSize: fontSizes.xs,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+  });

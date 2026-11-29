@@ -10,8 +10,8 @@ import {
   RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../ThemeContext';
-import { darkColors, fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import PageHeaderCard from '../components/PageHeaderCard';
 import StatCard from '../components/StatCard';
 import ConfirmModal from '../components/ConfirmModal';
@@ -25,7 +25,8 @@ import {
 } from '../api';
 
 export default function VoucherProfilesScreen() {
-  const { colors, styles } = useTheme();
+  const { colors } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const [profiles, setProfiles] = useState<ProfileItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -112,12 +113,15 @@ export default function VoucherProfilesScreen() {
 
   return (
     <ScrollView
-      style={{ flex: 1, backgroundColor: colors.background }}
-      contentContainerStyle={local.container}
+      style={s.scroll}
+      contentContainerStyle={s.container}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
-          onRefresh={() => { setRefreshing(true); loadProfiles(true); }}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadProfiles(true);
+          }}
           tintColor={colors.primary}
           colors={[colors.primary]}
           progressBackgroundColor={colors.cardBg}
@@ -129,33 +133,30 @@ export default function VoucherProfilesScreen() {
         title="Profiles"
         subtitle="Hotspot plans & data limits"
         rightElement={
-          <TouchableOpacity
-            onPress={openCreate}
-            style={[local.addBtn, { backgroundColor: colors.primary }]}
-          >
+          <TouchableOpacity onPress={openCreate} style={s.addBtn}>
             <Ionicons name="add" size={16} color={colors.white} />
-            <Text style={local.addBtnText}>Add</Text>
+            <Text style={s.addBtnText}>Add</Text>
           </TouchableOpacity>
         }
       />
 
-      <View style={local.statsRow}>
+      <View style={s.statsRow}>
         <StatCard icon="layers-outline" label="Total" value={profiles.length} />
         <StatCard icon="flash-outline" label="Unlimited" value={unlimitedCount} iconColor={colors.successText} />
         <StatCard icon="speedometer-outline" label="Data Limited" value={limitedCount} iconColor={colors.warningText} />
       </View>
 
       {loading ? (
-        <View style={local.center}>
+        <View style={s.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : profiles.length === 0 ? (
-        <View style={[local.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+        <View style={s.emptyCard}>
           <Ionicons name="layers-outline" size={28} color={colors.textMuted} />
-          <Text style={[local.emptyTitle, { color: colors.foreground }]}>No profiles configured</Text>
+          <Text style={s.emptyTitle}>No profiles configured</Text>
         </View>
       ) : (
-        <View style={{ gap: 8 }}>
+        <View style={s.list}>
           {profiles.map((p) => {
             const displayPrice = p.formattedPrice || (p.price != null && p.price !== '' ? `$${p.price}` : null);
             const displayValidity = p.validityBadge || (p.validity ? p.validity.toUpperCase() : '∞');
@@ -166,36 +167,33 @@ export default function VoucherProfilesScreen() {
                 key={p['.id'] || p.name}
                 activeOpacity={0.75}
                 onPress={() => openEdit(p)}
-                style={[local.profileCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                style={s.profileCard}
               >
-                <View style={[local.profileIcon, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
+                <View style={s.profileIcon}>
                   <Ionicons name="layers-outline" size={14} color={colors.foreground} />
                 </View>
 
-                <Text style={[local.profileName, { color: colors.foreground }]} numberOfLines={1}>
+                <Text style={s.profileName} numberOfLines={1}>
                   {p.name}
                 </Text>
 
-                <View style={local.metaRow}>
+                <View style={s.metaRow}>
                   {displayPrice ? (
-                    <View style={[local.badgeChip, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
-                      <Text style={[local.metaItem, { color: colors.successText }]}>{displayPrice}</Text>
+                    <View style={s.badgeChip}>
+                      <Text style={[s.metaItem, s.metaItemSuccess]}>{displayPrice}</Text>
                     </View>
                   ) : null}
-                  <View style={[local.badgeChip, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
-                    <Text style={[local.metaItem, { color: colors.primaryText }]}>{displayValidity}</Text>
+                  <View style={s.badgeChip}>
+                    <Text style={[s.metaItem, s.metaItemPrimary]}>{displayValidity}</Text>
                   </View>
-                  <View style={[local.badgeChip, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}>
-                    <Text style={[local.metaItem, { color: colors.primaryText }]} numberOfLines={1}>
+                  <View style={s.badgeChip}>
+                    <Text style={[s.metaItem, s.metaItemPrimary]} numberOfLines={1}>
                       {displayData}
                     </Text>
                   </View>
                 </View>
 
-                <TouchableOpacity
-                  onPress={() => openEdit(p)}
-                  style={[local.editBtn, { backgroundColor: colors.secondary, borderColor: colors.glassBorder }]}
-                >
+                <TouchableOpacity onPress={() => openEdit(p)} style={s.editBtn}>
                   <Ionicons name="pencil" size={12} color={colors.foreground} />
                 </TouchableOpacity>
               </TouchableOpacity>
@@ -228,88 +226,91 @@ export default function VoucherProfilesScreen() {
   );
 }
 
-const local = StyleSheet.create({
-  container: { padding: 12, paddingBottom: 28 },
-  addBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    height: 32,
-    borderRadius: 8,
-  },
-  addBtnText: { color: darkColors.white, fontSize: fontSizes.xs, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false},
-  statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  center: { paddingVertical: 40, alignItems: 'center' },
-  emptyCard: {
-    padding: 28,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    gap: 8,
-  },
-  emptyTitle: { fontSize: fontSizes.base, fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false},
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  profileIcon: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  profileName: {
-    fontSize: fontSizes.sm,
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-    width: 82,
-  },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, flex: 1, flexWrap: 'wrap' },
-  badgeChip: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 5,
-    borderWidth: 1,
-  },
-  metaItem: { fontSize: fontSizes['3xs'], fontFamily: 'PlusJakartaSans-Bold' , includeFontPadding: false},
-  editBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 7,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  drawerFooterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  drawerPrimaryBtn: {
-    flex: 1,
-    minHeight: 44,
-  },
-  drawerCompactBtn: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-  },
-  drawerIconBtn: {
-    minHeight: 44,
-    paddingHorizontal: 14,
-  },
-  presetsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 },
-  presetChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 7 },
-  switchRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    scroll: { flex: 1, backgroundColor: c.background },
+    container: { padding: spacing.md, paddingBottom: 28 },
+    addBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      paddingHorizontal: 10,
+      height: 32,
+      borderRadius: radii.md,
+      backgroundColor: c.primary,
+    },
+    addBtnText: {
+      color: c.white,
+      fontSize: fontSizes.xs,
+      ...fonts.bold,
+    },
+    statsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
+    center: { paddingVertical: 40, alignItems: 'center' },
+    emptyCard: {
+      padding: 28,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    emptyTitle: {
+      fontSize: fontSizes.base,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    list: { gap: spacing.sm },
+    profileCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: 10,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+    },
+    profileIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: 7,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.secondary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    profileName: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      width: 82,
+      ...fonts.bold,
+    },
+    metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flex: 1, flexWrap: 'wrap' },
+    badgeChip: {
+      paddingHorizontal: 6,
+      paddingVertical: spacing.xxs,
+      borderRadius: 5,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.secondary,
+    },
+    metaItem: {
+      fontSize: fontSizes['3xs'],
+      ...fonts.bold,
+    },
+    metaItemSuccess: { color: c.successText },
+    metaItemPrimary: { color: c.primaryText },
+    editBtn: {
+      width: 28,
+      height: 28,
+      borderRadius: 7,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.secondary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  });

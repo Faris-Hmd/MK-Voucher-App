@@ -1,8 +1,14 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { darkColors, lightColors, createStyles, fontSizes, ColorPalette, FontSizes } from './theme';
-
-type ThemeMode = 'dark' | 'light';
+import {
+  darkColors,
+  lightColors,
+  createStyles,
+  fontSizes,
+  ColorPalette,
+  FontSizes,
+  ThemeMode,
+} from './theme';
 
 type ThemeContextType = {
   mode: ThemeMode;
@@ -12,11 +18,13 @@ type ThemeContextType = {
   toggleTheme: () => void;
 };
 
+const defaultStyles = createStyles(darkColors);
+
 const ThemeContext = createContext<ThemeContextType>({
   mode: 'dark',
   colors: darkColors,
   fontSizes,
-  styles: createStyles(darkColors),
+  styles: defaultStyles,
   toggleTheme: () => {},
 });
 
@@ -31,22 +39,34 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setMode((prev) => {
       const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
       AsyncStorage.setItem(THEME_KEY, next);
       return next;
     });
-  };
+  }, []);
 
   const colors = mode === 'dark' ? darkColors : lightColors;
-  const styles = createStyles(colors);
+  const styles = useMemo(() => createStyles(colors), [colors]);
 
-  return (
-    <ThemeContext.Provider value={{ mode, colors, fontSizes, styles, toggleTheme }}>
-      {children}
-    </ThemeContext.Provider>
+  const value = useMemo(
+    () => ({ mode, colors, fontSizes, styles, toggleTheme }),
+    [mode, colors, styles, toggleTheme]
   );
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export const useTheme = () => useContext(ThemeContext);
+
+/**
+ * Memoizes a component's StyleSheet against the active theme palette and mode.
+ * Pass a stable module-level factory: `const s = useThemedStyles(makeStyles);`
+ */
+export function useThemedStyles<T>(
+  factory: (colors: ColorPalette, mode: ThemeMode) => T
+): T {
+  const { colors, mode } = useTheme();
+  return useMemo(() => factory(colors, mode), [factory, colors, mode]);
+}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
-import { useTheme } from '../ThemeContext';
-import { fontSizes } from '../theme';
+import { useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts } from '../theme';
 
 const ZAP_ICON = require('../../assets/zap-icon.png');
 
@@ -20,22 +20,12 @@ export default function BrandLogo({
   textTitle = 'MIKMAN',
   subtitle,
 }: BrandLogoProps) {
-  const { colors } = useTheme();
+  const s = useThemedStyles(makeStyles);
   const radius = size <= 32 ? 9 : size <= 36 ? 10 : 16;
 
   return (
-    <View style={local.row}>
-      <View
-        style={[
-          local.badge,
-          {
-            width: size,
-            height: size,
-            borderRadius: radius,
-            backgroundColor: colors.primary,
-          },
-        ]}
-      >
+    <View style={s.row}>
+      <View style={[s.badge, { width: size, height: size, borderRadius: radius }]}>
         <Image
           source={ZAP_ICON}
           style={{ width: iconSize, height: iconSize }}
@@ -43,12 +33,12 @@ export default function BrandLogo({
         />
       </View>
       {showText && (
-        <View style={local.textCol}>
-          <Text style={[local.title, { color: colors.foreground }]} numberOfLines={1}>
+        <View style={s.textCol}>
+          <Text style={s.title} numberOfLines={1}>
             {textTitle}
           </Text>
           {subtitle ? (
-            <Text style={[local.subtitle, { color: colors.textMuted }]} numberOfLines={1}>
+            <Text style={s.subtitle} numberOfLines={1}>
               {subtitle}
             </Text>
           ) : null}
@@ -58,30 +48,34 @@ export default function BrandLogo({
   );
 }
 
-const local = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  badge: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  textCol: {
-    justifyContent: 'center',
-  },
-  title: {
-    fontSize: fontSizes.md,
-    letterSpacing: -0.3,
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-    lineHeight: 18,
-  },
-  subtitle: {
-    fontSize: fontSizes['3xs'],
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
-    lineHeight: 13,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    row: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    badge: {
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.primary,
+    },
+    textCol: {
+      justifyContent: 'center',
+    },
+    title: {
+      fontSize: fontSizes.md,
+      letterSpacing: -0.3,
+      color: c.foreground,
+      lineHeight: 18,
+      ...fonts.extrabold,
+    },
+    subtitle: {
+      fontSize: fontSizes['3xs'],
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+      color: c.textMuted,
+      lineHeight: 13,
+      ...fonts.semibold,
+    },
+  });

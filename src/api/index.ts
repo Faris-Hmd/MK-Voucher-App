@@ -468,6 +468,7 @@ export const generateCloudScriptAPI = async (payload: {
   user?: string;
   pass?: string;
   password?: string;
+  owners?: string[];
   timezone?: string;
   vpsPublicIp?: string;
 }) => {

@@ -8,8 +8,8 @@ import {
   StyleSheet,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '../ThemeContext';
-import { fontSizes } from '../theme';
+import { useTheme, useThemedStyles } from '../ThemeContext';
+import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import { ProfileItem } from '../api';
 import BottomDrawer from './BottomDrawer';
 
@@ -37,6 +37,7 @@ export default function CreateBatchDrawer({
   onCreateBatch,
 }: CreateBatchDrawerProps) {
   const { colors, styles } = useTheme();
+  const s = useThemedStyles(makeStyles);
 
   const [createProfile, setCreateProfile] = useState('');
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -119,15 +120,13 @@ export default function CreateBatchDrawer({
       title="Generate Voucher Batch"
       heightRatio={0.74}
       footer={
-        <View style={{ gap: 8 }}>
+        <View style={s.footerCol}>
           {jobProgress !== null ? (
-            <View style={{ gap: 5 }}>
-              <View style={[local.progressTrack, { backgroundColor: colors.secondary }]}>
-                <View style={{ width: `${jobProgress}%`, backgroundColor: colors.primary, height: '100%' }} />
+            <View style={s.progressWrap}>
+              <View style={s.progressTrack}>
+                <View style={[s.progressFill, { width: `${jobProgress}%` }]} />
               </View>
-              <Text style={[local.progressText, { color: colors.textMuted }]}>
-                {jobProgress}% Generating...
-              </Text>
+              <Text style={s.progressText}>{jobProgress}% Generating...</Text>
             </View>
           ) : null}
 
@@ -137,7 +136,7 @@ export default function CreateBatchDrawer({
             onPress={handleGenerate}
             style={[
               styles.button,
-              local.submitBtn,
+              s.submitBtn,
               (isSubmitting || !createProfile) && styles.buttonDisabled,
             ]}
           >
@@ -157,52 +156,30 @@ export default function CreateBatchDrawer({
       }
     >
       {errorMsg ? (
-        <View
-          style={[
-            local.banner,
-            { backgroundColor: colors.dangerBgSubtle, borderColor: colors.dangerBorderSubtle },
-          ]}
-        >
+        <View style={[s.banner, s.bannerDanger]}>
           <Ionicons name="alert-circle-outline" size={15} color={colors.dangerText} />
-          <Text style={[local.bannerText, { color: colors.dangerText }]}>{errorMsg}</Text>
+          <Text style={[s.bannerText, s.bannerTextDanger]}>{errorMsg}</Text>
         </View>
       ) : null}
 
       {successMsg ? (
-        <View
-          style={[
-            local.banner,
-            { backgroundColor: colors.successBgSubtle, borderColor: colors.successBorderSubtle },
-          ]}
-        >
+        <View style={[s.banner, s.bannerSuccess]}>
           <Ionicons name="checkmark-circle-outline" size={15} color={colors.successText} />
-          <Text style={[local.bannerText, { color: colors.successText }]}>{successMsg}</Text>
+          <Text style={[s.bannerText, s.bannerTextSuccess]}>{successMsg}</Text>
         </View>
       ) : null}
 
       {/* 1. Profile Selector Dropdown */}
-      <View style={local.fieldGroup}>
-        <Text style={[local.fieldLabel, { color: colors.textMuted }]}>Profile</Text>
+      <View style={s.fieldGroup}>
+        <Text style={s.fieldLabel}>Profile</Text>
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={() => setProfileMenuOpen((prev) => !prev)}
-          style={[
-            local.selectBtn,
-            {
-              backgroundColor: colors.inputBg,
-              borderColor: profileMenuOpen ? colors.primaryBorderSubtle : colors.glassBorder,
-            },
-          ]}
+          style={[s.selectBtn, profileMenuOpen && s.selectBtnOpen]}
         >
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+          <View style={s.selectLeft}>
             <Ionicons name="layers-outline" size={15} color={colors.primaryText} />
-            <Text
-              style={[
-                local.selectText,
-                { color: createProfile ? colors.foreground : colors.textMuted },
-              ]}
-              numberOfLines={1}
-            >
+            <Text style={[s.selectText, !createProfile && s.selectPlaceholder]} numberOfLines={1}>
               {createProfile || 'Select profile...'}
             </Text>
           </View>
@@ -214,11 +191,9 @@ export default function CreateBatchDrawer({
         </TouchableOpacity>
 
         {profileMenuOpen ? (
-          <View style={[local.dropdownList, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+          <View style={s.dropdownList}>
             {profiles.length === 0 ? (
-              <Text style={{ padding: 12, fontSize: fontSizes.xs, color: colors.textMuted, textAlign: 'center' }}>
-                No profiles available. Create one first.
-              </Text>
+              <Text style={s.dropdownEmpty}>No profiles available. Create one first.</Text>
             ) : (
               profiles.map((p, idx) => {
                 const pName = p.name || p.id || '';
@@ -231,21 +206,13 @@ export default function CreateBatchDrawer({
                       setProfileMenuOpen(false);
                     }}
                     style={[
-                      local.dropdownItem,
-                      active && { backgroundColor: colors.primaryBgSubtle },
-                      idx < profiles.length - 1 && {
-                        borderBottomWidth: StyleSheet.hairlineWidth,
-                        borderBottomColor: colors.glassBorder,
-                      },
+                      s.dropdownItem,
+                      active && s.dropdownItemActive,
+                      idx < profiles.length - 1 && s.dropdownItemBorder,
                     ]}
                   >
                     <Text
-                      style={{
-                        fontSize: fontSizes.sm,
-                        fontFamily: active ? 'PlusJakartaSans-Bold' : 'PlusJakartaSans-SemiBold', includeFontPadding: false,
-                        color: active ? colors.primaryText : colors.foreground,
-                        flex: 1,
-                      }}
+                      style={[s.dropdownItemText, active && s.dropdownItemTextActive]}
                       numberOfLines={1}
                     >
                       {pName}
@@ -260,15 +227,15 @@ export default function CreateBatchDrawer({
       </View>
 
       {/* 2. Voucher Quantity + Presets */}
-      <View style={local.fieldGroup}>
-        <View style={local.fieldHeaderRow}>
-          <Text style={[local.fieldLabel, { color: colors.textMuted }]}>Voucher Quantity</Text>
-          <View style={[local.valueBadge, { backgroundColor: colors.primaryBgSubtle, borderColor: colors.primaryBorderSubtle }]}>
-            <Text style={[local.valueBadgeText, { color: colors.primaryText }]}>{count} vouchers</Text>
+      <View style={s.fieldGroup}>
+        <View style={s.fieldHeaderRow}>
+          <Text style={s.fieldLabel}>Voucher Quantity</Text>
+          <View style={s.valueBadge}>
+            <Text style={s.valueBadgeText}>{count} vouchers</Text>
           </View>
         </View>
 
-        <View style={[local.inputWrap, { backgroundColor: colors.inputBg, borderColor: colors.glassBorder }]}>
+        <View style={s.inputWrap}>
           <Ionicons name="ticket-outline" size={15} color={colors.textMuted} />
           <TextInput
             value={countInput}
@@ -281,11 +248,11 @@ export default function CreateBatchDrawer({
             keyboardType="number-pad"
             placeholder="Enter quantity (1 - 5000)"
             placeholderTextColor={colors.textMuted}
-            style={[local.inputText, { color: colors.foreground }]}
+            style={s.inputText}
           />
         </View>
 
-        <View style={local.presetGrid3}>
+        <View style={s.presetGrid3}>
           {QUANTITY_PRESETS.map((q) => {
             const active = countInput === String(q);
             return (
@@ -293,22 +260,9 @@ export default function CreateBatchDrawer({
                 key={q}
                 activeOpacity={0.75}
                 onPress={() => setCountInput(String(q))}
-                style={[
-                  local.presetBtn3,
-                  {
-                    backgroundColor: active ? colors.primaryBgSubtle : colors.cardBg,
-                    borderColor: active ? colors.primaryBorderSubtle : colors.glassBorder,
-                  },
-                ]}
+                style={[s.presetBtn3, active && s.presetBtn3Active]}
               >
-                <Text
-                  style={[
-                    local.presetBtnText,
-                    { color: active ? colors.primaryText : colors.foreground },
-                  ]}
-                >
-                  {q}
-                </Text>
+                <Text style={[s.presetBtnText, active && s.presetBtnTextActive]}>{q}</Text>
               </TouchableOpacity>
             );
           })}
@@ -316,15 +270,15 @@ export default function CreateBatchDrawer({
       </View>
 
       {/* 3. Code Length Segmented Bar */}
-      <View style={local.fieldGroup}>
-        <View style={local.fieldHeaderRow}>
-          <Text style={[local.fieldLabel, { color: colors.textMuted }]}>Code Length</Text>
-          <View style={[local.valueBadge, { backgroundColor: colors.primaryBgSubtle, borderColor: colors.primaryBorderSubtle }]}>
-            <Text style={[local.valueBadgeText, { color: colors.primaryText }]}>{length} digits</Text>
+      <View style={s.fieldGroup}>
+        <View style={s.fieldHeaderRow}>
+          <Text style={s.fieldLabel}>Code Length</Text>
+          <View style={s.valueBadge}>
+            <Text style={s.valueBadgeText}>{length} digits</Text>
           </View>
         </View>
 
-        <View style={[local.lengthTrack, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+        <View style={s.lengthTrack}>
           {CODE_LENGTHS.map((l) => {
             const active = length === l;
             return (
@@ -332,22 +286,9 @@ export default function CreateBatchDrawer({
                 key={l}
                 activeOpacity={0.75}
                 onPress={() => setLength(l)}
-                style={[
-                  local.lengthBtn,
-                  active && {
-                    backgroundColor: colors.primaryBgSubtle,
-                    borderColor: colors.primaryBorderSubtle,
-                  },
-                ]}
+                style={[s.lengthBtn, active && s.lengthBtnActive]}
               >
-                <Text
-                  style={[
-                    local.lengthBtnText,
-                    { color: active ? colors.primaryText : colors.textMuted },
-                  ]}
-                >
-                  {l}
-                </Text>
+                <Text style={[s.lengthBtnText, active && s.lengthBtnTextActive]}>{l}</Text>
               </TouchableOpacity>
             );
           })}
@@ -355,16 +296,16 @@ export default function CreateBatchDrawer({
       </View>
 
       {/* 4. Batch Name / Print Comment */}
-      <View style={local.fieldGroup}>
-        <Text style={[local.fieldLabel, { color: colors.textMuted }]}>Batch Name (Optional)</Text>
-        <View style={[local.inputWrap, { backgroundColor: colors.inputBg, borderColor: colors.glassBorder }]}>
+      <View style={s.fieldGroup}>
+        <Text style={s.fieldLabel}>Batch Name (Optional)</Text>
+        <View style={s.inputWrap}>
           <Ionicons name="pricetag-outline" size={15} color={colors.textMuted} />
           <TextInput
             value={comment}
             onChangeText={setComment}
             placeholder="e.g. Shop Counter A"
             placeholderTextColor={colors.textMuted}
-            style={[local.inputText, { color: colors.foreground }]}
+            style={s.inputText}
           />
         </View>
       </View>
@@ -372,137 +313,233 @@ export default function CreateBatchDrawer({
   );
 }
 
-const local = StyleSheet.create({
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 10,
-    borderWidth: 1,
-    marginBottom: 12,
-  },
-  bannerText: {
-    flex: 1,
-    fontSize: fontSizes.xs,
-    fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false,
-  },
-  fieldGroup: {
-    marginBottom: 14,
-    gap: 8,
-  },
-  fieldHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  fieldLabel: {
-    fontSize: fontSizes.xs,
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-  },
-  valueBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 7,
-    borderWidth: 1,
-  },
-  valueBadgeText: {
-    fontSize: fontSizes['2xs'],
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-  },
-  selectBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    height: 44,
-    borderRadius: 11,
-    borderWidth: 1,
-    gap: 8,
-  },
-  selectText: {
-    fontSize: fontSizes.sm,
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-  },
-  dropdownList: {
-    borderRadius: 11,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  dropdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    gap: 8,
-  },
-  inputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    height: 44,
-    borderRadius: 11,
-    borderWidth: 1,
-  },
-  inputText: {
-    flex: 1,
-    fontSize: fontSizes.sm,
-    fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false,
-  },
-  presetGrid3: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-  },
-  presetBtn3: {
-    width: '31.5%',
-    paddingVertical: 8,
-    borderRadius: 9,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  presetBtnText: {
-    fontSize: fontSizes['2xs'],
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-    fontVariant: ['tabular-nums'],
-  },
-  lengthTrack: {
-    flexDirection: 'row',
-    padding: 3,
-    borderRadius: 12,
-    borderWidth: 1,
-    gap: 3,
-  },
-  lengthBtn: {
-    flex: 1,
-    height: 36,
-    borderRadius: 9,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  lengthBtnText: {
-    fontSize: fontSizes.sm,
-    fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false,
-    fontVariant: ['tabular-nums'],
-  },
-  progressTrack: {
-    height: 6,
-    borderRadius: 99,
-    overflow: 'hidden',
-  },
-  progressText: {
-    fontSize: fontSizes['2xs'],
-    fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false,
-    textAlign: 'center',
-  },
-  submitBtn: {
-    minHeight: 46,
-  },
-});
+const makeStyles = (c: ColorPalette) =>
+  StyleSheet.create({
+    footerCol: {
+      gap: spacing.sm,
+    },
+    progressWrap: {
+      gap: 5,
+    },
+    banner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      marginBottom: spacing.md,
+    },
+    bannerDanger: {
+      backgroundColor: c.dangerBgSubtle,
+      borderColor: c.dangerBorderSubtle,
+    },
+    bannerSuccess: {
+      backgroundColor: c.successBgSubtle,
+      borderColor: c.successBorderSubtle,
+    },
+    bannerText: {
+      flex: 1,
+      fontSize: fontSizes.xs,
+      ...fonts.semibold,
+    },
+    bannerTextDanger: {
+      color: c.dangerText,
+    },
+    bannerTextSuccess: {
+      color: c.successText,
+    },
+    fieldGroup: {
+      marginBottom: 14,
+      gap: spacing.sm,
+    },
+    fieldHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    fieldLabel: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      ...fonts.bold,
+    },
+    valueBadge: {
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xxs,
+      borderRadius: 7,
+      borderWidth: 1,
+      backgroundColor: c.primaryBgSubtle,
+      borderColor: c.primaryBorderSubtle,
+    },
+    valueBadgeText: {
+      fontSize: fontSizes['2xs'],
+      color: c.primaryText,
+      ...fonts.extrabold,
+    },
+    selectBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.md,
+      height: 44,
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.inputBg,
+      gap: spacing.sm,
+    },
+    selectBtnOpen: {
+      borderColor: c.primaryBorderSubtle,
+    },
+    selectLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      flex: 1,
+      minWidth: 0,
+    },
+    selectText: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    selectPlaceholder: {
+      color: c.textMuted,
+    },
+    dropdownList: {
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      overflow: 'hidden',
+    },
+    dropdownEmpty: {
+      padding: spacing.md,
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      textAlign: 'center',
+      ...fonts.regular,
+    },
+    dropdownItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: spacing.md,
+      paddingVertical: 10,
+      gap: spacing.sm,
+    },
+    dropdownItemActive: {
+      backgroundColor: c.primaryBgSubtle,
+    },
+    dropdownItemBorder: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.glassBorder,
+    },
+    dropdownItemText: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      flex: 1,
+      ...fonts.semibold,
+    },
+    dropdownItemTextActive: {
+      color: c.primaryText,
+      ...fonts.bold,
+    },
+    inputWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      height: 44,
+      borderRadius: 11,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.inputBg,
+    },
+    inputText: {
+      flex: 1,
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.medium,
+    },
+    presetGrid3: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    presetBtn3: {
+      width: '31.5%',
+      paddingVertical: spacing.sm,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    presetBtn3Active: {
+      backgroundColor: c.primaryBgSubtle,
+      borderColor: c.primaryBorderSubtle,
+    },
+    presetBtnText: {
+      fontSize: fontSizes['2xs'],
+      color: c.foreground,
+      fontVariant: ['tabular-nums'],
+      ...fonts.bold,
+    },
+    presetBtnTextActive: {
+      color: c.primaryText,
+    },
+    lengthTrack: {
+      flexDirection: 'row',
+      padding: 3,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      backgroundColor: c.cardBg,
+      gap: 3,
+    },
+    lengthBtn: {
+      flex: 1,
+      height: 36,
+      borderRadius: 9,
+      borderWidth: 1,
+      borderColor: 'transparent',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    lengthBtnActive: {
+      backgroundColor: c.primaryBgSubtle,
+      borderColor: c.primaryBorderSubtle,
+    },
+    lengthBtnText: {
+      fontSize: fontSizes.sm,
+      color: c.textMuted,
+      fontVariant: ['tabular-nums'],
+      ...fonts.extrabold,
+    },
+    lengthBtnTextActive: {
+      color: c.primaryText,
+    },
+    progressTrack: {
+      height: 6,
+      borderRadius: radii.pill,
+      backgroundColor: c.secondary,
+      overflow: 'hidden',
+    },
+    progressFill: {
+      height: '100%',
+      backgroundColor: c.primary,
+    },
+    progressText: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      textAlign: 'center',
+      ...fonts.bold,
+    },
+    submitBtn: {
+      minHeight: 46,
+    },
+  });

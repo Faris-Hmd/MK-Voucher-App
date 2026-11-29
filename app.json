@@ -39,6 +39,12 @@
         }
       ],
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow MikMan Mobile to use the camera to scan your MikroTik router sticker."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
