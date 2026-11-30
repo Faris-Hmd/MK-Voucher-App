@@ -9,7 +9,6 @@ import {
   Modal,
   ActivityIndicator,
   ScrollView,
-  Alert,
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -47,8 +46,16 @@ import {
 } from './src/store';
 import { supabase } from './src/lib/supabase';
 import { cleanDisplayName, getRouterAsset } from './src/lib/helpers';
+import {
+  clearDashboardCache,
+  getCachedRouterStatus,
+  loadCachedRouterStatus,
+  saveCachedRouterStatus,
+} from './src/lib/dashboardCache';
 
 import BrandLogo from './src/components/BrandLogo';
+import UserAvatar from './src/components/UserAvatar';
+import ConfirmModal from './src/components/ConfirmModal';
 import DashboardScreen, { RouterTabKey } from './src/screens/DashboardScreen';
 import VouchersScreen from './src/screens/VouchersScreen';
 import VoucherProfilesScreen from './src/screens/VoucherProfilesScreen';
@@ -57,6 +64,7 @@ import UsersScreen from './src/screens/UsersScreen';
 import RouterSettingsScreen from './src/screens/RouterSettingsScreen';
 import DevicesScreen from './src/screens/DevicesScreen';
 import AccountScreen from './src/screens/AccountScreen';
+import PlansScreen from './src/screens/PlansScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import PendingScreen from './src/screens/PendingScreen';
 import RouterSelectionScreen from './src/screens/RouterSelectionScreen';
@@ -89,22 +97,72 @@ const TAB_TITLES: Record<RouterTabKey, string> = {
 interface UserContextType {
   userData: UserData | null;
   userEmail: string | null;
+  userPhoto: string | null;
+  userName: string | null;
 }
 
-const UserContext = React.createContext<UserContextType>({ userData: null, userEmail: null });
+const UserContext = React.createContext<UserContextType>({
+  userData: null,
+  userEmail: null,
+  userPhoto: null,
+  userName: null,
+});
 export const useUser = () => React.useContext(UserContext);
 
+function extractUserPhoto(user: SupabaseUser | null): string | null {
+  if (!user) return null;
+  const meta = user.user_metadata as Record<string, any> | undefined;
+  const fromMeta = meta?.avatar_url || meta?.picture;
+  if (typeof fromMeta === 'string' && fromMeta.trim()) return fromMeta.trim();
+
+  const googleIdentity = user.identities?.find((id) => id.provider === 'google');
+  const idData = googleIdentity?.identity_data as Record<string, any> | undefined;
+  const fromIdentity = idData?.avatar_url || idData?.picture;
+  if (typeof fromIdentity === 'string' && fromIdentity.trim()) return fromIdentity.trim();
+
+  try {
+    const googleUser = GoogleSignin.getCurrentUser()?.user;
+    if (
+      googleUser?.photo &&
+      googleUser.email &&
+      user.email &&
+      googleUser.email.toLowerCase() === user.email.toLowerCase()
+    ) {
+      return googleUser.photo.trim();
+    }
+  } catch {}
+
+  return null;
+}
+
+function extractUserName(user: SupabaseUser | null): string | null {
+  if (!user) return null;
+  const meta = user.user_metadata as Record<string, any> | undefined;
+  const fromMeta = meta?.full_name || meta?.name;
+  if (typeof fromMeta === 'string' && fromMeta.trim()) return fromMeta.trim();
+
+  const googleIdentity = user.identities?.find((id) => id.provider === 'google');
+  const idData = googleIdentity?.identity_data as Record<string, any> | undefined;
+  const fromIdentity = idData?.full_name || idData?.name;
+  if (typeof fromIdentity === 'string' && fromIdentity.trim()) return fromIdentity.trim();
+
+  return null;
+}
+
 function AppInner() {
-  const { userData, userEmail } = useUser();
+  const { userData, userEmail, userPhoto, userName } = useUser();
   const { mode, colors, toggleTheme } = useTheme();
   const s = useThemedStyles(makeStyles);
   const insets = useSafeAreaInsets();
   const pagerRef = useRef<PagerView>(null);
 
   const [activeTab, setActiveTab] = useState<RouterTabKey>('home');
-  const [overlayPage, setOverlayPage] = useState<'none' | 'account' | 'devices'>('none');
+  const [overlayPage, setOverlayPage] = useState<'none' | 'account' | 'plans' | 'devices'>('none');
+  const [plansReturnTo, setPlansReturnTo] = useState<'none' | 'account'>('none');
   const [menuOpen, setMenuOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   const [isRouterConnected, setIsRouterConnected] = useState(false);
   const [activeRouter, setActiveRouter] = useState<RouterConfig | null>(null);
@@ -114,12 +172,18 @@ function AppInner() {
 
   useEffect(() => {
     (async () => {
-      const localRouters = await loadSavedRouters();
-      setSavedRouters(localRouters);
+      const [localRouters, savedServerUrl] = await Promise.all([
+        loadSavedRouters(),
+        loadServerUrl(),
+      ]);
 
-      const savedServerUrl = await loadServerUrl();
       if (savedServerUrl && !savedServerUrl.includes('187.127.234.201') && !savedServerUrl.includes('nip.io')) {
         setServerUrl(savedServerUrl);
+      }
+
+      if (localRouters.length > 0) {
+        setSavedRouters(localRouters);
+        setIsInitialLoading(false);
       }
 
       try {
@@ -141,8 +205,16 @@ function AppInner() {
     try {
       const data = await fetchRouterStatusAPI(activeRouter.id);
       setRouterStatus(data);
+      saveCachedRouterStatus(activeRouter.id, data);
     } catch {
-      setRouterStatus({ online: false, status: 'offline', resources: null, health: null, activeUsers: 0 });
+      const offline: RouterStatusResponse = {
+        online: false,
+        status: 'offline',
+        resources: null,
+        health: null,
+        activeUsers: 0,
+      };
+      setRouterStatus(offline);
     }
   }, [activeRouter]);
 
@@ -162,7 +234,10 @@ function AppInner() {
     const targetConfig = { ...router, useVpn, isCloudManaged: true };
     await saveConfig(targetConfig);
     setActiveRouter(targetConfig);
-    setRouterStatus(null);
+    const cachedStatus =
+      getCachedRouterStatus(targetConfig.id) ??
+      (await loadCachedRouterStatus(targetConfig.id));
+    setRouterStatus(cachedStatus);
     setOverlayPage('none');
     setActiveTab('home');
     setIsRouterConnected(true);
@@ -170,8 +245,11 @@ function AppInner() {
     try {
       const data = await fetchRouterStatusAPI(targetConfig.id);
       setRouterStatus(data);
+      saveCachedRouterStatus(targetConfig.id, data);
     } catch {
-      setRouterStatus({ online: false, status: 'offline', resources: null, health: null, activeUsers: 0 });
+      if (!cachedStatus) {
+        setRouterStatus({ online: false, status: 'offline', resources: null, health: null, activeUsers: 0 });
+      }
     }
 
     return true;
@@ -194,31 +272,32 @@ function AppInner() {
 
   const handleSignOut = () => {
     setMenuOpen(false);
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await GoogleSignin.signOut().catch(() => {});
-            await supabase.auth.signOut();
-          } catch {}
-        },
-      },
-    ]);
+    setTimeout(() => setSignOutOpen(true), 120);
+  };
+
+  const confirmSignOut = async () => {
+    try {
+      setSigningOut(true);
+      await GoogleSignin.signOut().catch(() => {});
+      await supabase.auth.signOut();
+    } catch {
+      setSigningOut(false);
+      setSignOutOpen(false);
+    }
   };
 
   const headerSubtitle =
     overlayPage === 'account'
       ? 'Account'
+      : overlayPage === 'plans'
+      ? 'Plans'
       : overlayPage === 'devices'
       ? 'Devices'
       : !isRouterConnected
       ? 'Home'
       : TAB_TITLES[activeTab];
 
-  const userInitial = (userData?.name || userEmail || 'U').charAt(0).toUpperCase();
+  const userInitial = (userData?.name || userName || userEmail || 'U').charAt(0).toUpperCase();
   const isOnline = Boolean(routerStatus?.online || routerStatus?.status === 'online');
   const routerDisplayName = cleanDisplayName(activeRouter?.name || activeRouter?.wifiName, 'MikroTik');
 
@@ -257,15 +336,15 @@ function AppInner() {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setOverlayPage(overlayPage === 'account' ? 'none' : 'account')}
-            style={s.avatarBtn}
+            activeOpacity={0.8}
           >
-            <Text style={s.avatarText}>{userInitial}</Text>
+            <UserAvatar uri={userPhoto} size={28} initial={userInitial} fontSize={fontSizes.xs} />
           </TouchableOpacity>
         </View>
       </View>
 
       {/* ─── Router Status & Switcher Sub-Header (matches RouterStatusHeader.tsx) ─── */}
-      {isRouterConnected && overlayPage !== 'account' ? (
+      {isRouterConnected && overlayPage !== 'account' && overlayPage !== 'plans' ? (
         <View style={s.statusHeader}>
           <TouchableOpacity
             onPress={() => setSwitcherOpen(true)}
@@ -335,7 +414,20 @@ function AppInner() {
           <AccountScreen
             userEmail={userEmail}
             userData={userData}
+            userPhoto={userPhoto}
+            userName={userName}
             onBack={() => setOverlayPage('none')}
+            onOpenPlans={() => {
+              setPlansReturnTo('account');
+              setOverlayPage('plans');
+            }}
+          />
+        ) : overlayPage === 'plans' ? (
+          <PlansScreen
+            userEmail={userEmail}
+            userData={userData}
+            routersCount={savedRouters.length}
+            onBack={() => setOverlayPage(plansReturnTo)}
           />
         ) : overlayPage === 'devices' && isRouterConnected ? (
           <DevicesScreen
@@ -345,11 +437,9 @@ function AppInner() {
         ) : !isRouterConnected ? (
           <RouterSelectionScreen
             userEmail={userEmail || userData?.email || undefined}
-            userData={userData}
             savedRouters={savedRouters}
             onUpdateSavedRouters={updateSavedRouters}
             onConnectRouter={connectRouter}
-            onOpenAccount={() => setOverlayPage('account')}
           />
         ) : (
           <PagerView
@@ -441,12 +531,10 @@ function AppInner() {
                 }}
                 style={s.drawerAccount}
               >
-                <View style={s.avatarBtn}>
-                  <Text style={s.drawerAvatarText}>{userInitial}</Text>
-                </View>
+                <UserAvatar uri={userPhoto} size={32} initial={userInitial} fontSize={fontSizes.sm} />
                 <View style={s.drawerAccountMeta}>
                   <Text style={s.drawerAccountName} numberOfLines={1}>
-                    {userData?.name || userEmail?.split('@')[0] || 'Account'}
+                    {userData?.name || userName || userEmail?.split('@')[0] || 'Account'}
                   </Text>
                   <Text style={s.drawerAccountEmail} numberOfLines={1}>
                     {userEmail}
@@ -471,6 +559,16 @@ function AppInner() {
                 onPress={() => {
                   setMenuOpen(false);
                   setOverlayPage('account');
+                }}
+              />
+              <DrawerLink
+                icon="sparkles-outline"
+                label="Plans"
+                active={overlayPage === 'plans'}
+                onPress={() => {
+                  setMenuOpen(false);
+                  setPlansReturnTo('none');
+                  setOverlayPage('plans');
                 }}
               />
 
@@ -504,13 +602,25 @@ function AppInner() {
             </ScrollView>
 
             <View style={s.drawerFooter}>
-              <TouchableOpacity onPress={toggleTheme} style={[s.drawerFooterBtn, s.drawerThemeBtn]}>
-                <Ionicons name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'} size={17} color={colors.white} />
-                <Text style={s.drawerFooterBtnText}>{mode === 'dark' ? 'Light' : 'Dark'}</Text>
+              <TouchableOpacity
+                onPress={toggleTheme}
+                activeOpacity={0.75}
+                style={[s.drawerFooterBtn, s.drawerThemeBtn]}
+              >
+                <Ionicons
+                  name={mode === 'dark' ? 'sunny-outline' : 'moon-outline'}
+                  size={16}
+                  color={colors.primaryText}
+                />
+                <Text style={s.drawerThemeBtnText}>{mode === 'dark' ? 'Light' : 'Dark'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={handleSignOut} style={[s.drawerFooterBtn, s.drawerSignOutBtn]}>
-                <Ionicons name="log-out-outline" size={17} color={colors.white} />
-                <Text style={s.drawerFooterBtnText}>Sign Out</Text>
+              <TouchableOpacity
+                onPress={handleSignOut}
+                activeOpacity={0.75}
+                style={[s.drawerFooterBtn, s.drawerSignOutBtn]}
+              >
+                <Ionicons name="log-out-outline" size={16} color={colors.dangerText} />
+                <Text style={s.drawerSignOutBtnText}>Sign Out</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -561,6 +671,19 @@ function AppInner() {
           </View>
         </TouchableOpacity>
       </Modal>
+      {/* ─── Sign Out Confirmation Modal ─── */}
+      <ConfirmModal
+        visible={signOutOpen}
+        onClose={() => setSignOutOpen(false)}
+        onConfirm={confirmSignOut}
+        title="Sign Out"
+        message="Are you sure you want to sign out from MIKMAN?"
+        confirmLabel="Sign Out"
+        cancelLabel="Cancel"
+        variant="danger"
+        icon="log-out-outline"
+        busy={signingOut}
+      />
     </View>
   );
 }
@@ -590,6 +713,7 @@ function DrawerLink({
 function AppAuthGate({ children }: { children: React.ReactNode }) {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState<SupabaseUser | null>(null);
+  const [googlePhotoFallback, setGooglePhotoFallback] = useState<string | null>(null);
   const [authStatus, setAuthStatus] = useState<'pending' | 'approved' | 'expired' | null>(null);
   const [userData, setUserData] = useState<UserData | null>(null);
   const { colors } = useTheme();
@@ -648,6 +772,8 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
         setUser(null);
         setUserData(null);
         setAuthStatus(null);
+        clearDashboardCache();
+        saveSavedRouters([]);
       }
       if (active) setInitializing(false);
     });
@@ -657,6 +783,40 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
     };
   }, []);
+
+  const userPhoto = extractUserPhoto(user) || googlePhotoFallback;
+  const userName = extractUserName(user);
+
+  useEffect(() => {
+    if (!user) {
+      setGooglePhotoFallback(null);
+      return;
+    }
+    if (extractUserPhoto(user)) {
+      setGooglePhotoFallback(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        if (!GoogleSignin.hasPreviousSignIn()) return;
+        const res = await GoogleSignin.signInSilently();
+        if (cancelled || res.type !== 'success') return;
+        const gUser = res.data?.user;
+        if (
+          gUser?.photo &&
+          gUser.email &&
+          user.email &&
+          gUser.email.toLowerCase() === user.email.toLowerCase()
+        ) {
+          setGooglePhotoFallback(gUser.photo.trim());
+        }
+      } catch {}
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   if (initializing) {
     return (
@@ -669,10 +829,26 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
 
   if (!user) return <LoginScreen />;
   if (authStatus === 'pending') return <PendingScreen email={user.email ?? null} isExpired={false} />;
-  if (authStatus === 'expired') return <PendingScreen email={user.email ?? null} isExpired={true} />;
+  if (authStatus === 'expired') {
+    return (
+      <PlansScreen
+        isExpired
+        userEmail={user.email ?? null}
+        userData={userData}
+        onRefreshStatus={evaluateUserStatus}
+      />
+    );
+  }
 
   return (
-    <UserContext.Provider value={{ userData, userEmail: user.email ?? null }}>
+    <UserContext.Provider
+      value={{
+        userData,
+        userEmail: user.email ?? null,
+        userPhoto,
+        userName,
+      }}
+    >
       {children}
     </UserContext.Provider>
   );
@@ -750,19 +926,6 @@ const makeStyles = (c: ColorPalette) =>
     headerLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     headerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     headerIconBtn: { padding: spacing.xs },
-    avatarBtn: {
-      width: 28,
-      height: 28,
-      borderRadius: radii['2xl'],
-      backgroundColor: c.primaryBgSubtle,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    avatarText: {
-      color: c.primaryText,
-      fontSize: fontSizes.xs,
-      ...fonts.extrabold,
-    },
     statusHeader: {
       paddingHorizontal: spacing.md,
       paddingVertical: 7,
@@ -867,11 +1030,6 @@ const makeStyles = (c: ColorPalette) =>
       backgroundColor: c.cardBg,
       marginBottom: spacing.md,
     },
-    drawerAvatarText: {
-      color: c.primaryText,
-      fontSize: fontSizes.sm,
-      ...fonts.extrabold,
-    },
     drawerAccountMeta: {
       flex: 1,
       minWidth: 0,
@@ -937,13 +1095,22 @@ const makeStyles = (c: ColorPalette) =>
       borderRadius: 9,
     },
     drawerThemeBtn: {
-      backgroundColor: c.slateBtnBg,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
     },
     drawerSignOutBtn: {
-      backgroundColor: c.danger,
+      backgroundColor: c.dangerBgSubtle,
+      borderWidth: 1,
+      borderColor: c.dangerBorderSubtle,
     },
-    drawerFooterBtnText: {
-      color: c.white,
+    drawerThemeBtnText: {
+      color: c.foreground,
+      fontSize: fontSizes.xs,
+      ...fonts.bold,
+    },
+    drawerSignOutBtnText: {
+      color: c.dangerText,
       fontSize: fontSizes.xs,
       ...fonts.bold,
     },

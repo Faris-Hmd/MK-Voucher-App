@@ -9,7 +9,9 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Image,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../ThemeContext';
 import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
@@ -17,13 +19,16 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { supabase } from '../lib/supabase';
 import BrandLogo from '../components/BrandLogo';
 
+const GOOGLE_LOGO = require('../../assets/google-logo.png');
+
 GoogleSignin.configure({
   webClientId: '607302972148-9abl48jgvgijte8mpqi0ogbb4623g20a.apps.googleusercontent.com',
 });
 
 export default function LoginScreen() {
-  const { colors, styles } = useTheme();
+  const { mode, colors, styles } = useTheme();
   const s = useThemedStyles(makeStyles);
+  const isDark = mode === 'dark';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -69,11 +74,25 @@ export default function LoginScreen() {
         throw new Error('Google Sign-In failed: No ID Token retrieved.');
       }
 
-      const { error } = await supabase.auth.signInWithIdToken({
+      const { data, error } = await supabase.auth.signInWithIdToken({
         provider: 'google',
         token: idToken,
       });
       if (error) throw error;
+
+      const googlePhoto = signInResult.data.user?.photo;
+      const googleName = signInResult.data.user?.name;
+      const existingMeta = (data.user?.user_metadata || {}) as Record<string, any>;
+      const metaPatch: Record<string, string> = {};
+      if (googlePhoto && !existingMeta.avatar_url && !existingMeta.picture) {
+        metaPatch.avatar_url = googlePhoto;
+      }
+      if (googleName && !existingMeta.full_name && !existingMeta.name) {
+        metaPatch.full_name = googleName;
+      }
+      if (Object.keys(metaPatch).length > 0) {
+        await supabase.auth.updateUser({ data: metaPatch }).catch(() => {});
+      }
     } catch (error: any) {
       console.error('Google Sign-In Error:', error);
       Alert.alert(
@@ -90,14 +109,13 @@ export default function LoginScreen() {
       style={[styles.container, s.container]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <View style={[styles.card, s.loginCard]}>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <View style={s.loginContent}>
         <View style={s.headerContainer}>
-          <BrandLogo size={54} iconSize={28} />
+          <BrandLogo size={58} iconSize={30} />
           <Text style={s.title}>MIKMAN</Text>
           <Text style={s.subtitle}>MikroTik Hotspot Management</Text>
         </View>
-
-        <View style={s.divider} />
 
         <View style={s.formGroup}>
           <TextInput
@@ -108,7 +126,7 @@ export default function LoginScreen() {
             autoCapitalize="none"
             keyboardType="email-address"
             autoComplete="email"
-            style={s.input}
+            style={[s.input, !isDark && s.inputLight]}
           />
           <View style={s.passwordWrap}>
             <TextInput
@@ -118,7 +136,7 @@ export default function LoginScreen() {
               placeholderTextColor={colors.textMuted}
               secureTextEntry={!showPassword}
               autoComplete="password"
-              style={[s.input, s.passwordInput]}
+              style={[s.input, !isDark && s.inputLight, s.passwordInput]}
             />
             <TouchableOpacity
               onPress={() => setShowPassword((v) => !v)}
@@ -158,8 +176,8 @@ export default function LoginScreen() {
 
         <TouchableOpacity
           style={[
-            styles.buttonSlate,
             s.googleButton,
+            isDark ? s.googleButtonDark : s.googleButtonLight,
             (loading || googleLoading) && styles.buttonDisabled,
           ]}
           onPress={handleGoogleSignIn}
@@ -167,11 +185,13 @@ export default function LoginScreen() {
           activeOpacity={0.85}
         >
           {googleLoading ? (
-            <ActivityIndicator color={colors.white} />
+            <ActivityIndicator color="#4285F4" />
           ) : (
             <View style={s.buttonContent}>
-              <Ionicons name="logo-google" size={18} color={colors.white} />
-              <Text style={s.buttonText}>Continue with Google</Text>
+              <Image source={GOOGLE_LOGO} style={s.googleIcon} resizeMode="contain" />
+              <Text style={[s.googleButtonText, isDark ? s.googleButtonTextDark : s.googleButtonTextLight]}>
+                Continue with Google
+              </Text>
             </View>
           )}
         </TouchableOpacity>
@@ -185,17 +205,16 @@ const makeStyles = (c: ColorPalette) =>
     container: {
       justifyContent: 'center',
       alignItems: 'center',
-      padding: spacing.xl,
+      paddingHorizontal: spacing['2xl'],
     },
-    loginCard: {
+    loginContent: {
       width: '100%',
-      maxWidth: 380,
-      padding: spacing['2xl'],
+      maxWidth: 360,
       alignItems: 'center',
     },
     headerContainer: {
       alignItems: 'center',
-      marginBottom: 14,
+      marginBottom: spacing['3xl'],
       gap: spacing.sm,
     },
     title: {
@@ -209,23 +228,17 @@ const makeStyles = (c: ColorPalette) =>
       color: c.textMuted,
       ...fonts.medium,
     },
-    divider: {
-      height: 1,
-      width: '100%',
-      backgroundColor: c.glassBorder,
-      marginVertical: 14,
-    },
     formGroup: {
       width: '100%',
-      gap: 10,
+      gap: 12,
     },
     passwordWrap: {
       position: 'relative',
     },
     input: {
       width: '100%',
-      height: 46,
-      borderRadius: radii.lg,
+      height: 48,
+      borderRadius: radii.xl,
       borderWidth: 1,
       borderColor: c.glassBorder,
       backgroundColor: c.inputBg,
@@ -234,17 +247,22 @@ const makeStyles = (c: ColorPalette) =>
       fontSize: fontSizes.base,
       ...fonts.regular,
     },
+    inputLight: {
+      backgroundColor: c.white,
+      borderColor: '#d8dee6',
+    },
     passwordInput: {
       paddingRight: 44,
     },
     eyeBtn: {
       position: 'absolute',
       right: spacing.md,
-      top: 13,
+      top: 14,
     },
     primaryButton: {
       width: '100%',
-      height: 46,
+      height: 48,
+      borderRadius: radii.xl,
       marginTop: spacing.xs,
     },
     primaryButtonText: {
@@ -256,7 +274,7 @@ const makeStyles = (c: ColorPalette) =>
       flexDirection: 'row',
       alignItems: 'center',
       width: '100%',
-      marginVertical: spacing.lg,
+      marginVertical: spacing.xl,
       gap: 10,
     },
     orLine: {
@@ -272,17 +290,43 @@ const makeStyles = (c: ColorPalette) =>
     },
     googleButton: {
       width: '100%',
-      height: 46,
+      height: 48,
+      borderRadius: radii.xl,
+      borderWidth: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    googleButtonLight: {
+      backgroundColor: '#ffffff',
+      borderColor: '#dadce0',
+      shadowColor: '#000000',
+      shadowOffset: { width: 0, height: 1 },
+      shadowOpacity: 0.06,
+      shadowRadius: 3,
+      elevation: 1,
+    },
+    googleButtonDark: {
+      backgroundColor: '#131314',
+      borderColor: '#8e918f',
     },
     buttonContent: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 10,
+      gap: 12,
     },
-    buttonText: {
-      color: c.white,
+    googleIcon: {
+      width: 20,
+      height: 20,
+    },
+    googleButtonText: {
       fontSize: fontSizes.base,
-      ...fonts.bold,
+      ...fonts.semibold,
+    },
+    googleButtonTextLight: {
+      color: '#1f1f1f',
+    },
+    googleButtonTextDark: {
+      color: '#e3e3e3',
     },
   });

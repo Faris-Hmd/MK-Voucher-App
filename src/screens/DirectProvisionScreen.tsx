@@ -772,7 +772,9 @@ export default function DirectProvisionScreen({
                         onPress={() => setManualModel(m.value)}
                         style={[s.modelChip, manualModel === m.value && s.modelChipActive]}
                       >
-                        <Text style={s.modelChipText}>{m.label}</Text>
+                        <Text style={[s.modelChipText, manualModel === m.value && s.modelChipTextActive]}>
+                          {m.label}
+                        </Text>
                       </TouchableOpacity>
                     ))}
                   </View>
@@ -2251,15 +2253,21 @@ const makeStyles = (c: ColorPalette) =>
       paddingHorizontal: 10,
       paddingVertical: 7,
       borderRadius: radii.md,
-      backgroundColor: c.slateBtnBg,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
     },
     modelChipActive: {
       backgroundColor: c.primary,
+      borderColor: c.primary,
     },
     modelChipText: {
-      color: c.white,
+      color: c.foreground,
       fontSize: fontSizes['2xs'],
       ...fonts.bold,
+    },
+    modelChipTextActive: {
+      color: c.white,
     },
     scriptBox: {
       borderRadius: radii.xl,

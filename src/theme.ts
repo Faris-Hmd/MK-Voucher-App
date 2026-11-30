@@ -259,7 +259,9 @@ export const createStyles = (c: ColorPalette) =>
       ...fonts.bold,
     },
     buttonSlate: {
-      backgroundColor: c.slateBtnBg,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorderStrong,
       paddingVertical: spacing.md,
       paddingHorizontal: spacing.lg,
       borderRadius: 13,
@@ -267,6 +269,12 @@ export const createStyles = (c: ColorPalette) =>
       justifyContent: 'center',
       flexDirection: 'row',
       gap: 7,
+    },
+    buttonSlateText: {
+      color: c.foreground,
+      fontSize: fontSizes.sm,
+      letterSpacing: 0.15,
+      ...fonts.bold,
     },
     buttonSuccess: {
       backgroundColor: c.success,

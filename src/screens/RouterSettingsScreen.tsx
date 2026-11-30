@@ -300,7 +300,7 @@ export default function RouterSettingsScreen({
                 onPress={() => setModel(m.value)}
                 style={[s.modelChip, active && s.modelChipActive]}
               >
-                <Text style={s.modelChipText}>{m.label}</Text>
+                <Text style={[s.modelChipText, active && s.modelChipTextActive]}>{m.label}</Text>
               </TouchableOpacity>
             );
           })}
@@ -357,11 +357,11 @@ export default function RouterSettingsScreen({
           style={[styles.buttonSlate, provServer && styles.buttonDisabled]}
         >
           {provServer ? (
-            <ActivityIndicator color={colors.white} />
+            <ActivityIndicator color={colors.foreground} />
           ) : (
             <>
-              <Ionicons name="server-outline" size={16} color={colors.white} />
-              <Text style={styles.buttonText}>Provision Hotspot Server</Text>
+              <Ionicons name="server-outline" size={16} color={colors.foreground} />
+              <Text style={styles.buttonSlateText}>Provision Hotspot Server</Text>
             </>
           )}
         </TouchableOpacity>
@@ -372,11 +372,11 @@ export default function RouterSettingsScreen({
           style={[styles.buttonSlate, provFiles && styles.buttonDisabled]}
         >
           {provFiles ? (
-            <ActivityIndicator color={colors.white} />
+            <ActivityIndicator color={colors.foreground} />
           ) : (
             <>
-              <Ionicons name="cloud-upload-outline" size={16} color={colors.white} />
-              <Text style={styles.buttonText}>Upload Hotspot Portal Files</Text>
+              <Ionicons name="cloud-upload-outline" size={16} color={colors.foreground} />
+              <Text style={styles.buttonSlateText}>Upload Hotspot Portal Files</Text>
             </>
           )}
         </TouchableOpacity>
@@ -488,13 +488,21 @@ const makeStyles = (c: ColorPalette) =>
       paddingHorizontal: 10,
       paddingVertical: 7,
       borderRadius: radii.md,
-      backgroundColor: c.slateBtnBg,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
     },
-    modelChipActive: { backgroundColor: c.primary },
+    modelChipActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
     modelChipText: {
-      color: c.white,
+      color: c.foreground,
       fontSize: fontSizes['2xs'],
       ...fonts.bold,
+    },
+    modelChipTextActive: {
+      color: c.white,
     },
     drawerPrimaryBtn: { minHeight: 44 },
     scriptBox: {

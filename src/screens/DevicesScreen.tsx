@@ -210,8 +210,8 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
         subtitle="IP Bindings & Access Points"
         rightElement={
           onBack ? (
-            <TouchableOpacity onPress={onBack} style={s.headerBtn}>
-              <Ionicons name="arrow-back" size={14} color={colors.white} />
+            <TouchableOpacity onPress={onBack} style={s.headerBtn} activeOpacity={0.75}>
+              <Ionicons name="arrow-back" size={14} color={colors.foreground} />
             </TouchableOpacity>
           ) : undefined
         }
@@ -313,8 +313,16 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
                     busy && styles.buttonDisabled,
                   ]}
                 >
-                  <Ionicons name="globe-outline" size={16} color={colors.white} />
-                  <Text style={styles.buttonText}>
+                  <Ionicons
+                    name="globe-outline"
+                    size={16}
+                    color={portForwardMap.has(selected.ip) ? colors.foreground : colors.white}
+                  />
+                  <Text
+                    style={
+                      portForwardMap.has(selected.ip) ? styles.buttonSlateText : styles.buttonText
+                    }
+                  >
                     {portForwardMap.has(selected.ip) ? 'Remove Web Port Forward' : 'Enable Web Port Forward'}
                   </Text>
                 </TouchableOpacity>
@@ -379,7 +387,9 @@ const makeStyles = (c: ColorPalette) =>
       width: 32,
       height: 32,
       borderRadius: radii.md,
-      backgroundColor: c.slateBtnBg,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
       alignItems: 'center',
       justifyContent: 'center',
     },

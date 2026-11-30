@@ -18,9 +18,13 @@ import {
   fetchRouterProfilesWithUserAPI,
   fetchAllRoutersStatusAPI,
   formatUptimeAPI,
-  UserData,
 } from '../api';
 import { getRouterAsset } from '../lib/helpers';
+import {
+  getMemoryFleetStatuses,
+  loadCachedFleetStatuses,
+  saveCachedFleetStatuses,
+} from '../lib/dashboardCache';
 import { CircularRing } from '../components/Gauges';
 import DirectProvisionScreen from './DirectProvisionScreen';
 
@@ -28,11 +32,9 @@ type RouterFilterMode = 'online-first' | 'default' | 'online-only';
 
 interface RouterSelectionScreenProps {
   userEmail?: string;
-  userData?: UserData | null;
   savedRouters: RouterConfig[];
   onUpdateSavedRouters: (routers: RouterConfig[]) => Promise<void>;
   onConnectRouter: (router: RouterConfig, useVpn: boolean) => Promise<boolean>;
-  onOpenAccount: () => void;
 }
 
 const FILTER_OPTIONS: Array<{ value: RouterFilterMode; label: string }> = [
@@ -43,15 +45,18 @@ const FILTER_OPTIONS: Array<{ value: RouterFilterMode; label: string }> = [
 
 export default function RouterSelectionScreen({
   userEmail,
-  userData,
   savedRouters,
   onUpdateSavedRouters,
   onConnectRouter,
-  onOpenAccount,
 }: RouterSelectionScreenProps) {
   const { colors, styles } = useTheme();
   const s = useThemedStyles(makeStyles);
-  const [statuses, setStatuses] = useState<Record<string, any>>({});
+  const [statuses, setStatuses] = useState<Record<string, any>>(
+    () => getMemoryFleetStatuses() || {}
+  );
+  const [statusesLoaded, setStatusesLoaded] = useState<boolean>(
+    () => Boolean(getMemoryFleetStatuses())
+  );
   const [refreshing, setRefreshing] = useState(false);
   const [filterMode, setFilterMode] = useState<RouterFilterMode>('online-first');
   const [filterOpen, setFilterOpen] = useState(false);
@@ -68,7 +73,11 @@ export default function RouterSelectionScreen({
         if (item.id) map[item.id] = item;
       });
       setStatuses(map);
-    } catch {}
+      setStatusesLoaded(true);
+      saveCachedFleetStatuses(map);
+    } catch {
+      setStatusesLoaded(true);
+    }
   }, []);
 
   const handleRefresh = useCallback(async () => {
@@ -88,9 +97,19 @@ export default function RouterSelectionScreen({
   }, [fetchStatuses, onUpdateSavedRouters]);
 
   useEffect(() => {
+    let active = true;
+    loadCachedFleetStatuses().then((cached) => {
+      if (active && cached && Object.keys(cached).length > 0) {
+        setStatuses((prev) => (Object.keys(prev).length > 0 ? prev : cached));
+        setStatusesLoaded(true);
+      }
+    });
     fetchStatuses();
     const interval = setInterval(fetchStatuses, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, [fetchStatuses]);
 
   const sortedRouters = useMemo(() => {
@@ -118,14 +137,37 @@ export default function RouterSelectionScreen({
     }
   };
 
-  const userName = userData?.name || (userEmail ? userEmail.split('@')[0] : 'Admin');
-  const maxRouters = userData?.maxRouters || 1;
-  const remainingDays =
-    userData?.remainingDays != null
-      ? userData.remainingDays
-      : userData?.expiresAt
-      ? Math.max(0, Math.ceil((new Date(userData.expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
-      : null;
+  const fleetStats = useMemo(() => {
+    let onlineCount = 0;
+    let totalUsers = 0;
+    let ramSum = 0;
+    let ramCount = 0;
+
+    savedRouters.forEach((router) => {
+      const st = router.id ? statuses[router.id] : undefined;
+      const isOnline = Boolean(st?.online || st?.status === 'online');
+      if (isOnline) {
+        onlineCount += 1;
+        totalUsers += Number(st?.activeUsers ?? 0) || 0;
+        if (st?.totalMemory > 0 && st?.freeMemory != null) {
+          const pct = Math.min(
+            100,
+            Math.max(0, Math.round(((st.totalMemory - st.freeMemory) / st.totalMemory) * 100))
+          );
+          ramSum += pct;
+          ramCount += 1;
+        }
+      }
+    });
+
+    const avgRam = ramCount > 0 ? Math.round(ramSum / ramCount) : null;
+    return {
+      total: savedRouters.length,
+      onlineCount,
+      totalUsers,
+      avgRam,
+    };
+  }, [savedRouters, statuses]);
 
   const activeFilterLabel = FILTER_OPTIONS.find((o) => o.value === filterMode)?.label || 'Online First';
 
@@ -155,43 +197,66 @@ export default function RouterSelectionScreen({
         </TouchableOpacity>
       </View>
 
-      {/* Account Status Bar (matches mikman-app .account-status-bar mobile 2-row layout) */}
-      <TouchableOpacity activeOpacity={0.8} onPress={onOpenAccount} style={s.accountBar}>
-        <View style={s.accountRow}>
-          <View style={s.accountIdentity}>
-            <View style={s.avatar}>
-              <Ionicons name="person-outline" size={13} color={colors.primary} />
-            </View>
-            <Text style={s.accountName} numberOfLines={1}>
-              {userName}
+      {/* Compact Fleet Stats Bar */}
+      <View style={s.fleetBar}>
+        <View style={s.fleetCell}>
+          <View style={s.fleetLabelRow}>
+            <View
+              style={[
+                s.fleetDot,
+                fleetStats.onlineCount > 0 ? s.statusDotOnline : s.statusDotOffline,
+              ]}
+            />
+            <Text style={s.fleetLabel} numberOfLines={1}>
+              Online
             </Text>
           </View>
-
-          <View style={s.settingsIconBtn}>
-            <Ionicons name="settings-outline" size={13} color={colors.textMuted} />
-          </View>
+          <Text style={s.fleetValue} numberOfLines={1}>
+            <Text style={fleetStats.onlineCount > 0 ? s.fleetValueSuccess : undefined}>
+              {statusesLoaded ? fleetStats.onlineCount : '—'}
+            </Text>
+            <Text style={s.fleetValueMuted}>/{fleetStats.total}</Text>
+          </Text>
         </View>
 
-        <View style={s.accountRow}>
-          <View style={s.accountPlanRow}>
-            <Text style={s.accountQuotaText}>
-              {(userData?.quota || 'Standard').toUpperCase()}
-            </Text>
-            {remainingDays != null ? (
-              <Text style={s.accountRemainingText}>
-                • {remainingDays > 0 ? `${remainingDays} d` : 'Expired'}
-              </Text>
-            ) : null}
-          </View>
+        <View style={s.fleetDivider} />
 
-          <View style={s.accountCountRow}>
-            <Ionicons name="server-outline" size={13} color={colors.primary} />
-            <Text style={s.accountQuotaText}>
-              {savedRouters.length}/{maxRouters}
+        <View style={s.fleetCell}>
+          <View style={s.fleetLabelRow}>
+            <Ionicons name="people-outline" size={11} color={colors.primaryText} />
+            <Text style={s.fleetLabel} numberOfLines={1}>
+              Active Users
             </Text>
           </View>
+          <Text style={s.fleetValue} numberOfLines={1}>
+            {statusesLoaded ? fleetStats.totalUsers : '—'}
+          </Text>
         </View>
-      </TouchableOpacity>
+
+        <View style={s.fleetDivider} />
+
+        <View style={s.fleetCell}>
+          <View style={s.fleetLabelRow}>
+            <Ionicons name="hardware-chip-outline" size={11} color={colors.textMuted} />
+            <Text style={s.fleetLabel} numberOfLines={1}>
+              Avg RAM
+            </Text>
+          </View>
+          <Text
+            style={[
+              s.fleetValue,
+              fleetStats.avgRam != null && fleetStats.avgRam >= 90
+                ? s.fleetValueDanger
+                : fleetStats.avgRam != null && fleetStats.avgRam >= 75
+                ? s.fleetValueWarn
+                : undefined,
+            ]}
+            numberOfLines={1}
+          >
+            {fleetStats.avgRam != null ? `${fleetStats.avgRam}%` : '—'}
+          </Text>
+        </View>
+      </View>
 
       {/* Routers Bar + Filter Dropdown (matches .landing-routers-bar) */}
       <View style={s.filterBar}>
@@ -429,74 +494,63 @@ const makeStyles = (c: ColorPalette) =>
       fontSize: fontSizes.xs,
       ...fonts.bold,
     },
-    accountBar: {
-      flexDirection: 'column',
-      paddingHorizontal: 10,
+    fleetBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
       paddingVertical: 10,
-      borderRadius: radii.lg,
+      paddingHorizontal: 6,
+      borderRadius: radii.xl,
       borderWidth: 1,
       borderColor: c.glassBorder,
       backgroundColor: c.cardBg,
       marginBottom: 14,
-      gap: spacing.sm,
     },
-    accountRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: spacing.sm,
-      width: '100%',
-    },
-    accountIdentity: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
+    fleetCell: {
       flex: 1,
-      minWidth: 0,
-    },
-    avatar: {
-      width: 26,
-      height: 26,
-      borderRadius: 13,
-      borderWidth: 1,
-      borderColor: c.primaryBorderSubtle,
-      backgroundColor: c.primaryBgSubtle,
       alignItems: 'center',
       justifyContent: 'center',
+      gap: 3,
+      paddingHorizontal: 4,
     },
-    accountName: {
-      fontSize: fontSizes.base,
-      color: c.foreground,
-      flexShrink: 1,
-      ...fonts.bold,
+    fleetDivider: {
+      width: StyleSheet.hairlineWidth,
+      height: 28,
+      backgroundColor: c.glassBorderStrong,
     },
-    settingsIconBtn: {
-      width: 26,
-      height: 26,
-      borderRadius: radii.sm,
-      backgroundColor: c.secondary,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    accountPlanRow: {
+    fleetLabelRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: 4,
     },
-    accountQuotaText: {
-      fontSize: fontSizes.xs,
-      color: c.foreground,
-      ...fonts.bold,
+    fleetDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
     },
-    accountRemainingText: {
-      fontSize: fontSizes.xs,
+    fleetLabel: {
+      fontSize: fontSizes['3xs'],
       color: c.textMuted,
       ...fonts.medium,
     },
-    accountCountRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.xs,
+    fleetValue: {
+      fontSize: fontSizes.md,
+      color: c.foreground,
+      fontVariant: ['tabular-nums'],
+      ...fonts.extrabold,
+    },
+    fleetValueSuccess: {
+      color: c.successText,
+    },
+    fleetValueWarn: {
+      color: c.warningText,
+    },
+    fleetValueDanger: {
+      color: c.dangerText,
+    },
+    fleetValueMuted: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      ...fonts.semibold,
     },
     filterBar: {
       flexDirection: 'row',

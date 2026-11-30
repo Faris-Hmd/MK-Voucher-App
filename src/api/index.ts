@@ -223,6 +223,17 @@ export interface SubscriptionHistoryEntry {
   note?: string;
 }
 
+export interface PlanCatalogItem {
+  id: string;
+  name: string;
+  nameAr?: string;
+  priceSdg?: number;
+  priceUsd?: number;
+  days: number;
+  maxRouters: number;
+  description?: string;
+}
+
 const callServerAPI = async (
   endpoint: string,
   options: { method?: string; body?: any } = {}
@@ -302,10 +313,10 @@ export const fetchUserSubscriptionHistoryAPI = async (): Promise<SubscriptionHis
   }
 };
 
-export const fetchPlansCatalogAPI = async (): Promise<any[]> => {
+export const fetchPlansCatalogAPI = async (): Promise<PlanCatalogItem[]> => {
   try {
     const res = await callServerAPI('/api/users/plans');
-    return res?.plans || [];
+    return Array.isArray(res?.plans) ? res.plans : [];
   } catch {
     return [];
   }

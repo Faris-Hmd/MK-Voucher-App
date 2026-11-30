@@ -916,11 +916,11 @@ export default function VouchersScreen() {
                   ]}
                 >
                   {busyAction === 'download' ? (
-                    <ActivityIndicator size="small" color={colors.white} />
+                    <ActivityIndicator size="small" color={colors.foreground} />
                   ) : (
-                    <Ionicons name="download-outline" size={17} color={colors.white} />
+                    <Ionicons name="download-outline" size={17} color={colors.foreground} />
                   )}
-                  <Text style={styles.buttonText}>
+                  <Text style={styles.buttonSlateText}>
                     {busyAction === 'download' ? 'Saving...' : 'Download PDF'}
                   </Text>
                 </TouchableOpacity>

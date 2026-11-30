@@ -20,14 +20,26 @@ import {
   fetchUserSubscriptionHistoryAPI,
 } from '../api';
 import PageHeaderCard from '../components/PageHeaderCard';
+import UserAvatar from '../components/UserAvatar';
+import ConfirmModal from '../components/ConfirmModal';
 
 interface AccountScreenProps {
   userEmail: string | null;
   userData: UserData | null;
+  userPhoto?: string | null;
+  userName?: string | null;
   onBack?: () => void;
+  onOpenPlans?: () => void;
 }
 
-export default function AccountScreen({ userEmail, userData, onBack }: AccountScreenProps) {
+export default function AccountScreen({
+  userEmail,
+  userData,
+  userPhoto,
+  userName,
+  onBack,
+  onOpenPlans,
+}: AccountScreenProps) {
   const { colors, styles } = useTheme();
   const s = useThemedStyles(makeStyles);
   const [history, setHistory] = useState<SubscriptionHistoryEntry[]>([]);
@@ -37,6 +49,8 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [signOutOpen, setSignOutOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     fetchUserSubscriptionHistoryAPI()
@@ -75,34 +89,34 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
   };
 
   const handleSignOut = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out',
-        style: 'destructive',
-        onPress: async () => {
-          try {
-            await GoogleSignin.signOut().catch(() => {});
-            await supabase.auth.signOut();
-          } catch {}
-        },
-      },
-    ]);
+    setSignOutOpen(true);
   };
 
-  const displayName = userData?.name || (userEmail ? userEmail.split('@')[0] : 'Account');
+  const confirmSignOut = async () => {
+    try {
+      setSigningOut(true);
+      await GoogleSignin.signOut().catch(() => {});
+      await supabase.auth.signOut();
+    } catch {
+      setSigningOut(false);
+      setSignOutOpen(false);
+    }
+  };
+
+  const displayName = userData?.name || userName || (userEmail ? userEmail.split('@')[0] : 'Account');
   const remainingPct = remainingDays != null ? Math.min(100, (remainingDays / 30) * 100) : 100;
 
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={s.container}>
+    <>
+      <ScrollView style={s.scroll} contentContainerStyle={s.container}>
       <PageHeaderCard
         icon="person-outline"
         title="Account Details"
         subtitle={userEmail || ''}
         rightElement={
           onBack ? (
-            <TouchableOpacity onPress={onBack} style={s.backBtn}>
-              <Ionicons name="arrow-back" size={14} color={colors.white} />
+            <TouchableOpacity onPress={onBack} style={s.backBtn} activeOpacity={0.75}>
+              <Ionicons name="arrow-back" size={14} color={colors.foreground} />
               <Text style={s.backBtnText}>Back</Text>
             </TouchableOpacity>
           ) : null
@@ -112,9 +126,12 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
       {/* Profile Header Card */}
       <View style={[styles.card, s.profileCard]}>
         <View style={s.profileRow}>
-          <View style={s.avatar}>
-            <Text style={s.avatarLetter}>{displayName.charAt(0).toUpperCase()}</Text>
-          </View>
+          <UserAvatar
+            uri={userPhoto}
+            size={44}
+            initial={displayName}
+            fontSize={fontSizes.xl}
+          />
           <View style={s.profileMeta}>
             <Text style={s.name} numberOfLines={1}>
               {displayName}
@@ -123,24 +140,36 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
               {userEmail || '—'}
             </Text>
           </View>
+          <TouchableOpacity onPress={handleSignOut} style={s.signOutBtn} activeOpacity={0.75}>
+            <Ionicons name="log-out-outline" size={14} color={colors.dangerText} />
+            <Text style={s.signOutBtnText}>Sign Out</Text>
+          </TouchableOpacity>
         </View>
-
-        <TouchableOpacity onPress={handleSignOut} style={styles.buttonDanger} activeOpacity={0.8}>
-          <Ionicons name="log-out-outline" size={16} color={colors.white} />
-          <Text style={styles.buttonText}>Sign Out</Text>
-        </TouchableOpacity>
       </View>
 
       {/* Plan & Remaining Time */}
       <View style={s.gridRow}>
-        <View style={s.halfCard}>
-          <View style={s.cardHead}>
-            <Ionicons name="card-outline" size={14} color={colors.primaryText} />
-            <Text style={s.cardTitle}>Current Plan</Text>
+        <TouchableOpacity
+          activeOpacity={onOpenPlans ? 0.78 : 1}
+          disabled={!onOpenPlans}
+          onPress={onOpenPlans}
+          style={s.halfCard}
+        >
+          <View style={s.cardHeadRow}>
+            <View style={s.cardHead}>
+              <Ionicons name="card-outline" size={14} color={colors.primaryText} />
+              <Text style={s.cardTitle}>Current Plan</Text>
+            </View>
+            {onOpenPlans ? (
+              <View style={s.plansInlineLink}>
+                <Text style={s.plansInlineText}>Plans</Text>
+                <Ionicons name="chevron-forward" size={12} color={colors.primaryText} />
+              </View>
+            ) : null}
           </View>
           <Text style={s.bigVal}>{(userData?.quota || 'Standard').toUpperCase()}</Text>
           <Text style={s.subVal}>Max Routers: {userData?.maxRouters ?? 1}</Text>
-        </View>
+        </TouchableOpacity>
 
         <View style={s.halfCard}>
           <View style={s.cardHead}>
@@ -150,8 +179,10 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
           <Text style={s.bigVal}>
             {remainingDays != null ? `${remainingDays} Days` : 'Lifetime'}
           </Text>
-          <View style={s.progressTrack}>
-            <View style={[s.progressFill, { width: `${remainingPct}%` }]} />
+          <View style={s.progressRow}>
+            <View style={s.progressTrack}>
+              <View style={[s.progressFill, { width: `${remainingPct}%` }]} />
+            </View>
           </View>
         </View>
       </View>
@@ -237,7 +268,21 @@ export default function AccountScreen({ userEmail, userData, onBack }: AccountSc
           </View>
         )}
       </View>
-    </ScrollView>
+      </ScrollView>
+
+      <ConfirmModal
+        visible={signOutOpen}
+        onClose={() => setSignOutOpen(false)}
+        onConfirm={confirmSignOut}
+        title="Sign Out"
+        message="Are you sure you want to sign out from MIKMAN?"
+        confirmLabel="Sign Out"
+        cancelLabel="Cancel"
+        variant="danger"
+        icon="log-out-outline"
+        busy={signingOut}
+      />
+    </>
   );
 }
 
@@ -253,10 +298,12 @@ const makeStyles = (c: ColorPalette) =>
       paddingHorizontal: 10,
       height: 30,
       borderRadius: radii.md,
-      backgroundColor: c.slateBtnBg,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
     },
     backBtnText: {
-      color: c.white,
+      color: c.foreground,
       fontSize: fontSizes.xs,
       ...fonts.bold,
     },
@@ -268,18 +315,21 @@ const makeStyles = (c: ColorPalette) =>
       alignItems: 'center',
       gap: spacing.md,
     },
-    avatar: {
-      width: 44,
-      height: 44,
-      borderRadius: 22,
-      backgroundColor: c.primaryBgSubtle,
+    signOutBtn: {
+      flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
+      gap: 5,
+      paddingHorizontal: 10,
+      height: 32,
+      borderRadius: radii.md,
+      backgroundColor: c.dangerBgSubtle,
+      borderWidth: 1,
+      borderColor: c.dangerBorderSubtle,
     },
-    avatarLetter: {
-      fontSize: fontSizes.xl,
-      color: c.primaryText,
-      ...fonts.extrabold,
+    signOutBtnText: {
+      color: c.dangerText,
+      fontSize: fontSizes.xs,
+      ...fonts.bold,
     },
     profileMeta: {
       flex: 1,
@@ -296,7 +346,7 @@ const makeStyles = (c: ColorPalette) =>
       marginTop: spacing.xxs,
       ...fonts.medium,
     },
-    gridRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+    gridRow: { flexDirection: 'row', alignItems: 'stretch', gap: spacing.sm, marginBottom: spacing.md },
     halfCard: {
       flex: 1,
       borderRadius: radii.xl,
@@ -304,7 +354,14 @@ const makeStyles = (c: ColorPalette) =>
       borderColor: c.glassBorder,
       backgroundColor: c.cardBg,
       padding: spacing.md,
+      justifyContent: 'space-between',
       gap: 6,
+    },
+    cardHeadRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 4,
     },
     cardHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     cardTitle: {
@@ -322,12 +379,25 @@ const makeStyles = (c: ColorPalette) =>
       color: c.textMuted,
       ...fonts.medium,
     },
+    plansInlineLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 1,
+    },
+    plansInlineText: {
+      fontSize: fontSizes['2xs'],
+      color: c.primaryText,
+      ...fonts.bold,
+    },
+    progressRow: {
+      height: 15,
+      justifyContent: 'center',
+    },
     progressTrack: {
       height: 6,
       borderRadius: 3,
       backgroundColor: c.secondary,
       overflow: 'hidden',
-      marginTop: spacing.xs,
     },
     progressFill: {
       height: '100%',
