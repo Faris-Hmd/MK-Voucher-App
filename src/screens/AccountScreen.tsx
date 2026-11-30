@@ -65,7 +65,10 @@ export default function AccountScreen({
   const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
     routerOffline: true,
     routerOnline: true,
+    routerReboot: true,
     highTemp: true,
+    peakUsers: true,
+    lowStock: true,
     dailySales: true,
     dailySalesHour: 21,
     timezone: 'Africa/Khartoum',
@@ -325,12 +328,51 @@ export default function AccountScreen({
 
             <View style={s.notifRow}>
               <View style={s.flex1}>
+                <Text style={s.notifLabel}>Unexpected Reboots</Text>
+                <Text style={s.notifSub}>Alert when a router restarts suddenly</Text>
+              </View>
+              <Switch
+                value={notifPrefs.routerReboot}
+                onValueChange={(v) => handleTogglePref({ routerReboot: v })}
+                trackColor={{ false: colors.secondary, true: colors.primary }}
+                thumbColor={colors.white}
+              />
+            </View>
+
+            <View style={s.notifRow}>
+              <View style={s.flex1}>
                 <Text style={s.notifLabel}>High Temperature Warnings</Text>
                 <Text style={s.notifSub}>Alert when router temperature stays ≥ 70°C</Text>
               </View>
               <Switch
                 value={notifPrefs.highTemp}
                 onValueChange={(v) => handleTogglePref({ highTemp: v })}
+                trackColor={{ false: colors.secondary, true: colors.primary }}
+                thumbColor={colors.white}
+              />
+            </View>
+
+            <View style={s.notifRow}>
+              <View style={s.flex1}>
+                <Text style={s.notifLabel}>High Active Users</Text>
+                <Text style={s.notifSub}>Alert when active users reach ≥ 80</Text>
+              </View>
+              <Switch
+                value={notifPrefs.peakUsers}
+                onValueChange={(v) => handleTogglePref({ peakUsers: v })}
+                trackColor={{ false: colors.secondary, true: colors.primary }}
+                thumbColor={colors.white}
+              />
+            </View>
+
+            <View style={s.notifRow}>
+              <View style={s.flex1}>
+                <Text style={s.notifLabel}>Low Voucher Stock</Text>
+                <Text style={s.notifSub}>Alert twice daily when ≤ 100 unused vouchers left</Text>
+              </View>
+              <Switch
+                value={notifPrefs.lowStock}
+                onValueChange={(v) => handleTogglePref({ lowStock: v })}
                 trackColor={{ false: colors.secondary, true: colors.primary }}
                 thumbColor={colors.white}
               />

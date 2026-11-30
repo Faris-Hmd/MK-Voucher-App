@@ -800,7 +800,10 @@ export const fetchRevenueStatsAPI = async (
 export interface NotificationPreferences {
   routerOffline: boolean;
   routerOnline: boolean;
+  routerReboot: boolean;
   highTemp: boolean;
+  peakUsers: boolean;
+  lowStock: boolean;
   dailySales: boolean;
   dailySalesHour: number;
   timezone: string;
