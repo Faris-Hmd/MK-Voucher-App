@@ -52,6 +52,11 @@ import {
   loadCachedRouterStatus,
   saveCachedRouterStatus,
 } from './src/lib/dashboardCache';
+import {
+  syncPushTokenWithBackend,
+  unregisterPushTokenFromBackend,
+  subscribeToNotificationTaps,
+} from './src/lib/notifications';
 
 import BrandLogo from './src/components/BrandLogo';
 import UserAvatar from './src/components/UserAvatar';
@@ -170,6 +175,15 @@ function AppInner() {
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [routerStatus, setRouterStatus] = useState<RouterStatusResponse | null>(null);
 
+  const savedRoutersRef = useRef<RouterConfig[]>([]);
+  const activeRouterRef = useRef<RouterConfig | null>(null);
+  savedRoutersRef.current = savedRouters;
+  activeRouterRef.current = activeRouter;
+
+  useEffect(() => {
+    syncPushTokenWithBackend().catch(() => {});
+  }, []);
+
   useEffect(() => {
     (async () => {
       const [localRouters, savedServerUrl] = await Promise.all([
@@ -270,6 +284,38 @@ function AppInner() {
     if (idx >= 0) pagerRef.current?.setPage(idx);
   };
 
+  useEffect(() => {
+    return subscribeToNotificationTaps((payload) => {
+      const targetTab: RouterTabKey =
+        payload.tab && TABS.some((t) => t.key === payload.tab)
+          ? (payload.tab as RouterTabKey)
+          : payload.type === 'daily_sales'
+          ? 'revenue'
+          : 'home';
+
+      const targetRouterId = payload.routerId;
+      if (targetRouterId) {
+        if (activeRouterRef.current?.id === targetRouterId) {
+          handleNavigateTab(targetTab);
+          return;
+        }
+        const match = savedRoutersRef.current.find((r) => r.id === targetRouterId);
+        if (match) {
+          connectRouter(match, true).then(() => {
+            if (targetTab !== 'home') {
+              setTimeout(() => handleNavigateTab(targetTab), 150);
+            }
+          });
+          return;
+        }
+      }
+
+      if (activeRouterRef.current) {
+        handleNavigateTab(targetTab);
+      }
+    });
+  }, []);
+
   const handleSignOut = () => {
     setMenuOpen(false);
     setTimeout(() => setSignOutOpen(true), 120);
@@ -278,6 +324,7 @@ function AppInner() {
   const confirmSignOut = async () => {
     try {
       setSigningOut(true);
+      await unregisterPushTokenFromBackend().catch(() => {});
       await GoogleSignin.signOut().catch(() => {});
       await supabase.auth.signOut();
     } catch {

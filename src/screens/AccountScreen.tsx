@@ -8,6 +8,7 @@ import {
   Alert,
   ActivityIndicator,
   StyleSheet,
+  Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemedStyles } from '../ThemeContext';
@@ -17,8 +18,16 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import {
   UserData,
   SubscriptionHistoryEntry,
+  NotificationPreferences,
   fetchUserSubscriptionHistoryAPI,
+  fetchNotificationPrefsAPI,
+  updateNotificationPrefsAPI,
+  sendTestNotificationAPI,
 } from '../api';
+import {
+  syncPushTokenWithBackend,
+  unregisterPushTokenFromBackend,
+} from '../lib/notifications';
 import PageHeaderCard from '../components/PageHeaderCard';
 import UserAvatar from '../components/UserAvatar';
 import ConfirmModal from '../components/ConfirmModal';
@@ -52,12 +61,71 @@ export default function AccountScreen({
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
+  // Push Notification state
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>({
+    routerOffline: true,
+    routerOnline: true,
+    highTemp: true,
+    dailySales: true,
+    dailySalesHour: 21,
+    timezone: 'Africa/Khartoum',
+  });
+  const [loadingNotifs, setLoadingNotifs] = useState(true);
+  const [registeredDevices, setRegisteredDevices] = useState(0);
+  const [pushWarning, setPushWarning] = useState<string | null>(null);
+  const [sendingTest, setSendingTest] = useState(false);
+
   useEffect(() => {
     fetchUserSubscriptionHistoryAPI()
       .then(setHistory)
       .catch(() => setHistory([]))
       .finally(() => setLoadingHistory(false));
+
+    fetchNotificationPrefsAPI()
+      .then((res) => {
+        if (res?.preferences) setNotifPrefs(res.preferences);
+        setRegisteredDevices(res?.registeredDevices || 0);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingNotifs(false));
   }, []);
+
+  const handleTogglePref = async (patch: Partial<NotificationPreferences>) => {
+    const prev = notifPrefs;
+    const next = { ...prev, ...patch };
+    setNotifPrefs(next);
+    try {
+      const res = await updateNotificationPrefsAPI(patch);
+      if (res?.preferences) setNotifPrefs(res.preferences);
+    } catch (e: any) {
+      setNotifPrefs(prev);
+      Alert.alert('Update Failed', e?.message || 'Could not save notification preference.');
+    }
+  };
+
+  const handleSendTestPush = async () => {
+    try {
+      setSendingTest(true);
+      setPushWarning(null);
+      const reg = await syncPushTokenWithBackend();
+      if (!reg.token) {
+        setPushWarning(reg.message || 'Could not register this device for push notifications.');
+        Alert.alert('Push Setup Required', reg.message || 'Could not register this device.');
+        return;
+      }
+      const res = await sendTestNotificationAPI();
+      setRegisteredDevices(res.deviceCount || 1);
+      if (res.ok) {
+        Alert.alert('Test Sent', 'A test push notification has been sent to your device.');
+      } else {
+        Alert.alert('Not Delivered', 'Push server accepted the request but no active ticket was returned.');
+      }
+    } catch (e: any) {
+      Alert.alert('Test Failed', e?.message || 'Could not send test notification.');
+    } finally {
+      setSendingTest(false);
+    }
+  };
 
   const remainingDays = userData?.remainingDays != null
     ? userData.remainingDays
@@ -95,6 +163,7 @@ export default function AccountScreen({
   const confirmSignOut = async () => {
     try {
       setSigningOut(true);
+      await unregisterPushTokenFromBackend().catch(() => {});
       await GoogleSignin.signOut().catch(() => {});
       await supabase.auth.signOut();
     } catch {
@@ -185,6 +254,146 @@ export default function AccountScreen({
             </View>
           </View>
         </View>
+      </View>
+
+      {/* Push Notifications */}
+      <View style={styles.card}>
+        <View style={s.notifHeaderRow}>
+          <View style={s.sectionHeadInline}>
+            <Ionicons name="notifications-outline" size={16} color={colors.primaryText} />
+            <Text style={s.sectionTitle}>Push Notifications</Text>
+          </View>
+          <View
+            style={[
+              s.statusPill,
+              registeredDevices > 0 ? s.statusPillActive : s.statusPillMuted,
+            ]}
+          >
+            <View
+              style={[
+                s.statusDot,
+                { backgroundColor: registeredDevices > 0 ? colors.successText : colors.textMuted },
+              ]}
+            />
+            <Text
+              style={[
+                s.statusPillText,
+                { color: registeredDevices > 0 ? colors.successText : colors.textMuted },
+              ]}
+            >
+              {registeredDevices > 0 ? `Active (${registeredDevices})` : 'Not Linked'}
+            </Text>
+          </View>
+        </View>
+
+        {pushWarning ? (
+          <View style={s.warnBox}>
+            <Ionicons name="alert-circle-outline" size={15} color={colors.warningText} />
+            <Text style={s.warnText}>{pushWarning}</Text>
+          </View>
+        ) : null}
+
+        {loadingNotifs ? (
+          <ActivityIndicator color={colors.primary} style={s.historySpinner} />
+        ) : (
+          <View style={s.notifList}>
+            <View style={s.notifRow}>
+              <View style={s.flex1}>
+                <Text style={s.notifLabel}>Router Offline Alerts</Text>
+                <Text style={s.notifSub}>Alert when a router stops responding</Text>
+              </View>
+              <Switch
+                value={notifPrefs.routerOffline}
+                onValueChange={(v) => handleTogglePref({ routerOffline: v })}
+                trackColor={{ false: colors.secondary, true: colors.primary }}
+                thumbColor={colors.white}
+              />
+            </View>
+
+            <View style={s.notifRow}>
+              <View style={s.flex1}>
+                <Text style={s.notifLabel}>Router Back Online</Text>
+                <Text style={s.notifSub}>Notify when an offline router reconnects</Text>
+              </View>
+              <Switch
+                value={notifPrefs.routerOnline}
+                onValueChange={(v) => handleTogglePref({ routerOnline: v })}
+                trackColor={{ false: colors.secondary, true: colors.primary }}
+                thumbColor={colors.white}
+              />
+            </View>
+
+            <View style={s.notifRow}>
+              <View style={s.flex1}>
+                <Text style={s.notifLabel}>High Temperature Warnings</Text>
+                <Text style={s.notifSub}>Alert when router temperature stays ≥ 70°C</Text>
+              </View>
+              <Switch
+                value={notifPrefs.highTemp}
+                onValueChange={(v) => handleTogglePref({ highTemp: v })}
+                trackColor={{ false: colors.secondary, true: colors.primary }}
+                thumbColor={colors.white}
+              />
+            </View>
+
+            <View style={s.notifRow}>
+              <View style={s.flex1}>
+                <Text style={s.notifLabel}>Daily Sales Summary</Text>
+                <Text style={s.notifSub}>Daily voucher sales & revenue recap</Text>
+              </View>
+              <Switch
+                value={notifPrefs.dailySales}
+                onValueChange={(v) => handleTogglePref({ dailySales: v })}
+                trackColor={{ false: colors.secondary, true: colors.primary }}
+                thumbColor={colors.white}
+              />
+            </View>
+
+            {notifPrefs.dailySales ? (
+              <View style={s.hourPickerWrap}>
+                <Text style={s.hourPickerLabel}>Summary Time</Text>
+                <View style={s.hourPillsRow}>
+                  {[
+                    { hour: 20, label: '8 PM' },
+                    { hour: 21, label: '9 PM' },
+                    { hour: 22, label: '10 PM' },
+                    { hour: 23, label: '11 PM' },
+                  ].map((opt) => {
+                    const active = notifPrefs.dailySalesHour === opt.hour;
+                    return (
+                      <TouchableOpacity
+                        key={opt.hour}
+                        onPress={() => handleTogglePref({ dailySalesHour: opt.hour })}
+                        activeOpacity={0.75}
+                        style={[s.hourPill, active && s.hourPillActive]}
+                      >
+                        <Text style={[s.hourPillText, active && s.hourPillTextActive]}>
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : null}
+
+            <TouchableOpacity
+              onPress={handleSendTestPush}
+              disabled={sendingTest}
+              style={[s.testPushBtn, sendingTest && styles.buttonDisabled]}
+              activeOpacity={0.78}
+            >
+              {sendingTest ? (
+                <ActivityIndicator size="small" color={colors.primaryText} />
+              ) : (
+                <>
+                  <Ionicons name="paper-plane-outline" size={14} color={colors.primaryText} />
+                  <Text style={s.testPushBtnText}>Send Test Notification</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
 
       {/* Password Management */}
@@ -454,5 +663,147 @@ const makeStyles = (c: ColorPalette) =>
       fontSize: fontSizes.xs,
       color: c.successText,
       ...fonts.extrabold,
+    },
+    notifHeaderRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.md,
+      gap: spacing.sm,
+    },
+    sectionHeadInline: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    statusPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 9,
+      height: 24,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+    },
+    statusPillActive: {
+      backgroundColor: c.successBgSubtle,
+      borderColor: c.successBorderSubtle,
+    },
+    statusPillMuted: {
+      backgroundColor: c.secondary,
+      borderColor: c.glassBorder,
+    },
+    statusDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+    },
+    statusPillText: {
+      fontSize: fontSizes['2xs'],
+      ...fonts.bold,
+    },
+    warnBox: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.xs,
+      padding: spacing.sm,
+      borderRadius: radii.md,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+      marginBottom: spacing.sm,
+    },
+    warnText: {
+      flex: 1,
+      fontSize: fontSizes['2xs'],
+      color: c.warningText,
+      ...fonts.medium,
+    },
+    notifList: {
+      gap: spacing.sm,
+    },
+    notifRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.md,
+      paddingVertical: 6,
+      paddingHorizontal: 10,
+      borderRadius: radii.lg,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+    },
+    notifLabel: {
+      fontSize: fontSizes.sm,
+      color: c.foreground,
+      ...fonts.bold,
+    },
+    notifSub: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      marginTop: 2,
+      ...fonts.regular,
+    },
+    hourPickerWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+      paddingVertical: 8,
+      paddingHorizontal: 10,
+      borderRadius: radii.lg,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+    },
+    hourPickerLabel: {
+      fontSize: fontSizes.xs,
+      color: c.textMuted,
+      ...fonts.semibold,
+    },
+    hourPillsRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    hourPill: {
+      paddingHorizontal: 9,
+      height: 26,
+      borderRadius: radii.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.cardBg,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+    },
+    hourPillActive: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    hourPillText: {
+      fontSize: fontSizes['2xs'],
+      color: c.textMuted,
+      ...fonts.bold,
+    },
+    hourPillTextActive: {
+      color: c.white,
+    },
+    testPushBtn: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 6,
+      height: 40,
+      marginTop: 4,
+      borderRadius: radii.lg,
+      backgroundColor: c.secondary,
+      borderWidth: 1,
+      borderColor: c.glassBorder,
+    },
+    testPushBtnText: {
+      fontSize: fontSizes.xs,
+      color: c.primaryText,
+      ...fonts.bold,
     },
   });

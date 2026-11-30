@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "788086138442",
+    "project_id": "mikman-55474",
+    "storage_bucket": "mikman-55474.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:788086138442:android:b2342bc3db8115dbc1a8b3",
+        "android_client_info": {
+          "package_name": "com.faris.mikman"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAGwUBCvFCwqgU-XPNSPDvDrHF_lr8GXZE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

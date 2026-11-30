@@ -2,6 +2,7 @@
   "expo": {
     "name": "MikMan Mobile",
     "slug": "mikman-mobile",
+    "owner": "faris_hamad",
     "scheme": "mikman",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -18,6 +19,7 @@
     },
     "android": {
       "package": "com.faris.mikman",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#121214"
@@ -52,11 +54,19 @@
           "resizeMode": "contain",
           "backgroundColor": "#121214"
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#3b82f6",
+          "defaultChannel": "router-alerts"
+        }
       ]
     ],
     "extra": {
       "eas": {
-        "projectId": "4ad4ac72-7af8-4de3-bae7-9d4c3ae7eca4"
+        "projectId": "0fce7516-947c-4cfa-b8f6-384fd361d133"
       }
     }
   }

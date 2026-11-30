@@ -10,7 +10,8 @@
     "apk": "ANDROID_HOME=${ANDROID_HOME:-$HOME/Android/Sdk} bash -c 'cd android && ./gradlew assembleRelease'",
     "mirror": "bash scripts/mirror.sh",
     "prebuild": "expo prebuild --platform android",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ios": "expo run:ios"
   },
   "dependencies": {
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
@@ -22,9 +23,12 @@
     "expo-build-properties": "~1.0.10",
     "expo-camera": "~17.0.10",
     "expo-clipboard": "~8.0.8",
+    "expo-constants": "~18.0.14",
+    "expo-device": "~8.0.10",
     "expo-file-system": "~19.0.22",
     "expo-font": "~14.0.12",
     "expo-network": "~8.0.8",
+    "expo-notifications": "~0.32.17",
     "expo-print": "~15.0.8",
     "expo-sharing": "~14.0.8",
     "expo-splash-screen": "~31.0.13",

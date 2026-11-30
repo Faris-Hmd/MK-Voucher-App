@@ -796,6 +796,63 @@ export const fetchRevenueStatsAPI = async (
   return await callServerAPI(`/api/routers/${routerId}/revenue-stats${qs ? `?${qs}` : ''}`);
 };
 
+// ─── Push Notifications ───
+export interface NotificationPreferences {
+  routerOffline: boolean;
+  routerOnline: boolean;
+  highTemp: boolean;
+  dailySales: boolean;
+  dailySalesHour: number;
+  timezone: string;
+}
+
+export interface NotificationPrefsResponse {
+  preferences: NotificationPreferences;
+  registeredDevices: number;
+}
+
+export const registerPushTokenAPI = async (payload: {
+  token: string;
+  platform?: string;
+  deviceName?: string | null;
+  timezone?: string;
+}): Promise<{ ok: boolean; registeredDevices: number; preferences: NotificationPreferences }> => {
+  return await callServerAPI('/api/notifications/register', {
+    method: 'POST',
+    body: payload,
+  });
+};
+
+export const unregisterPushTokenAPI = async (token: string): Promise<{ ok: boolean }> => {
+  return await callServerAPI('/api/notifications/unregister', {
+    method: 'POST',
+    body: { token },
+  });
+};
+
+export const fetchNotificationPrefsAPI = async (): Promise<NotificationPrefsResponse> => {
+  return await callServerAPI('/api/notifications/preferences');
+};
+
+export const updateNotificationPrefsAPI = async (
+  patch: Partial<NotificationPreferences>
+): Promise<{ ok: boolean; preferences: NotificationPreferences }> => {
+  return await callServerAPI('/api/notifications/preferences', {
+    method: 'PUT',
+    body: patch,
+  });
+};
+
+export const sendTestNotificationAPI = async (): Promise<{
+  ok: boolean;
+  sent: number;
+  deviceCount: number;
+}> => {
+  return await callServerAPI('/api/notifications/test', {
+    method: 'POST',
+  });
+};
+
 // ─── Formatting ───
 export const formatUptimeAPI = (uptime?: string | null): string => {
   if (!uptime || uptime === '0s' || uptime === '00:00:00' || uptime === 'Offline' || uptime === '—' || uptime === 'N/A') {
