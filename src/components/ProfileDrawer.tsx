@@ -63,8 +63,8 @@ const parseValidity = (str?: string): { num: number; unit: 'm' | 'h' | 'd' | 'w'
   }
   const match = s.match(/^(\d+)\s*([a-zA-Z]+)?$/);
   if (match) {
-    const num = parseInt(match[1], 10) || 1;
-    if (num === 0) return { num: 1, unit: 'd', isUnl: true };
+    const num = parseInt(match[1], 10);
+    if (isNaN(num) || num === 0) return { num: 1, unit: 'd', isUnl: true };
     const u = (match[2] || 'd').toLowerCase();
     const unit = (['m', 'h', 'd', 'w'].includes(u) ? u : 'd') as 'm' | 'h' | 'd' | 'w';
     return { num, unit, isUnl: false };
@@ -204,13 +204,18 @@ export default function ProfileDrawer({
       return;
     }
 
+    const parsedPrice = revenue.trim() !== '' ? Number(revenue.trim()) : undefined;
+    if (parsedPrice !== undefined && (!Number.isFinite(parsedPrice) || parsedPrice < 0)) {
+      setErrorMsg('Enter a valid price.');
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMsg('');
 
     const parsedNum = Number(validityNum);
     const effectiveValidityNum = !isNaN(parsedNum) && parsedNum >= 1 ? parsedNum : 1;
     const formattedValidity = isUnlimitedTime ? '0d' : `${effectiveValidityNum}${validityUnit || 'd'}`;
-    const apiIsUnlimited = isUnlimitedTime && isUnlimited;
 
     const effectiveLimitMB = isUnlimited
       ? undefined
@@ -227,10 +232,10 @@ export default function ProfileDrawer({
         isEdit: Boolean(editingProfile),
         profileId: editingProfile?.['.id'],
         name: name.trim(),
-        price: revenue.trim() !== '' ? Number(revenue) : undefined,
+        price: parsedPrice,
         validity: formattedValidity,
         limitMB: effectiveLimitMB,
-        isUnlimited: apiIsUnlimited,
+        isUnlimited,
       });
       onClose();
     } catch (err: any) {
@@ -263,8 +268,9 @@ export default function ProfileDrawer({
               activeOpacity={0.8}
               disabled={isSubmitting}
               onPress={() => {
+                const target = editingProfile;
                 onClose();
-                onDeleteRequest(editingProfile);
+                setTimeout(() => onDeleteRequest(target), 250);
               }}
               style={[styles.buttonDanger, s.deleteBtn, isSubmitting && styles.buttonDisabled]}
             >
@@ -511,9 +517,13 @@ export default function ProfileDrawer({
           <Ionicons name="cash-outline" size={15} color={colors.textMuted} />
           <TextInput
             value={revenue}
-            onChangeText={(val) =>
-              setRevenue(val.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^0-9.]/g, ''))
-            }
+            onChangeText={(val) => {
+              const cleaned = val
+                .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+                .replace(/[^0-9.]/g, '');
+              const parts = cleaned.split('.');
+              setRevenue(parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned);
+            }}
             keyboardType="decimal-pad"
             placeholder="0.00"
             placeholderTextColor={colors.textMuted}

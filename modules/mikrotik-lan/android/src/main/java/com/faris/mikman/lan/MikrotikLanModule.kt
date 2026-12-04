@@ -31,10 +31,15 @@ import java.net.Socket
 import java.net.SocketTimeoutException
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 private const val MNDP_PORT = 5678
+private const val MAX_WORD_LENGTH = 1024 * 1024 // 1 MB safety cap for RouterOS API words
 
 class MikrotikLanModule : Module() {
+  private val executor: ExecutorService = Executors.newFixedThreadPool(4)
+
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
@@ -47,16 +52,20 @@ class MikrotikLanModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("MikrotikLan")
 
+    OnDestroy {
+      executor.shutdownNow()
+    }
+
     AsyncFunction("discoverRoutersAsync") { durationMs: Int, promise: Promise ->
       val clampedDuration = durationMs.coerceIn(1000, 10000)
-      Thread {
+      executor.execute {
         try {
           val devices = discoverMndpDevices(clampedDuration)
           promise.resolve(devices)
         } catch (e: Exception) {
           promise.reject("MNDP_ERROR", e.message ?: "MNDP discovery failed", e)
         }
-      }.start()
+      }
     }
 
     AsyncFunction("getLanInfoAsync") {
@@ -73,14 +82,14 @@ class MikrotikLanModule : Module() {
 
     AsyncFunction("probeRouterApiAsync") { ip: String, port: Int, timeoutMs: Int, promise: Promise ->
       val clampedTimeout = timeoutMs.coerceIn(500, 10000)
-      Thread {
+      executor.execute {
         try {
           val reachable = probeTcpPort(ip, port, clampedTimeout)
           promise.resolve(reachable)
         } catch (_: Exception) {
           promise.resolve(false)
         }
-      }.start()
+      }
     }
 
     AsyncFunction("routerApiExecAsync") {
@@ -92,7 +101,7 @@ class MikrotikLanModule : Module() {
         timeoutMs: Int,
         promise: Promise ->
       val clampedTimeout = timeoutMs.coerceIn(2000, 30000)
-      Thread {
+      executor.execute {
         try {
           val results = executeRouterApiCommands(ip, port, username, password, commands, clampedTimeout)
           promise.resolve(results)
@@ -101,10 +110,11 @@ class MikrotikLanModule : Module() {
         } catch (e: Exception) {
           promise.reject("UNREACHABLE", e.message ?: "Cannot reach RouterOS API", e)
         }
-      }.start()
+      }
     }
 
     AsyncFunction("recognizeTextAsync") { imageUri: String, promise: Promise ->
+      var recognizer: com.google.mlkit.vision.text.TextRecognizer? = null
       try {
         val uri = if (imageUri.startsWith("/")) {
           Uri.fromFile(File(imageUri))
@@ -112,8 +122,9 @@ class MikrotikLanModule : Module() {
           Uri.parse(imageUri)
         }
         val image = InputImage.fromFilePath(context, uri)
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        recognizer.process(image)
+        val client = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        recognizer = client
+        client.process(image)
           .addOnSuccessListener { visionText ->
             val lines = mutableListOf<String>()
             for (block in visionText.textBlocks) {
@@ -124,7 +135,7 @@ class MikrotikLanModule : Module() {
                 }
               }
             }
-            recognizer.close()
+            client.close()
             promise.resolve(
               mapOf(
                 "fullText" to visionText.text,
@@ -133,10 +144,15 @@ class MikrotikLanModule : Module() {
             )
           }
           .addOnFailureListener { e ->
-            recognizer.close()
+            client.close()
             promise.reject("OCR_ERROR", e.message ?: "Text recognition failed", e)
           }
+          .addOnCanceledListener {
+            client.close()
+            promise.reject("OCR_CANCELED", "Text recognition canceled", null)
+          }
       } catch (e: Exception) {
+        try { recognizer?.close() } catch (_: Exception) {}
         promise.reject("OCR_ERROR", e.message ?: "Failed to load image for OCR", e)
       }
     }
@@ -157,16 +173,29 @@ class MikrotikLanModule : Module() {
         // Continue even if multicast lock isn't available (e.g. Ethernet)
       }
 
-      socket = try {
-        DatagramSocket(null).apply {
-          reuseAddress = true
-          broadcast = true
-          bind(InetSocketAddress(MNDP_PORT))
+      socket = run {
+        var boundSocket: DatagramSocket? = null
+        try {
+          boundSocket = DatagramSocket(null).apply {
+            reuseAddress = true
+            broadcast = true
+            bind(InetSocketAddress(MNDP_PORT))
+          }
+          boundSocket
+        } catch (_: Exception) {
+          try { boundSocket?.close() } catch (_: Exception) {}
+          DatagramSocket().apply {
+            reuseAddress = true
+            broadcast = true
+          }
         }
-      } catch (_: Exception) {
-        DatagramSocket().apply {
-          reuseAddress = true
-          broadcast = true
+      }
+
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
+        try {
+          findPreferredLanNetwork()?.first?.bindSocket(socket)
+        } catch (_: Exception) {
+          // Best-effort LAN binding
         }
       }
 
@@ -364,10 +393,18 @@ class MikrotikLanModule : Module() {
     val cm = connectivityManager
     var wifiNetwork: Network? = null
 
+    fun isNonVpn(caps: NetworkCapabilities?): Boolean {
+      if (caps == null) return false
+      if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return false
+      if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) return false
+      return true
+    }
+
     @Suppress("DEPRECATION")
     val networks = cm.allNetworks
     for (network in networks) {
       val caps = cm.getNetworkCapabilities(network) ?: continue
+      if (!isNonVpn(caps)) continue
       if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
         return Pair(network, "ethernet")
       }
@@ -383,11 +420,13 @@ class MikrotikLanModule : Module() {
     val active = cm.activeNetwork
     if (active != null) {
       val caps = cm.getNetworkCapabilities(active)
-      if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true) {
-        return Pair(active, "ethernet")
-      }
-      if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
-        return Pair(active, "wifi")
+      if (isNonVpn(caps)) {
+        if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true) {
+          return Pair(active, "ethernet")
+        }
+        if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) {
+          return Pair(active, "wifi")
+        }
       }
     }
 
@@ -648,10 +687,16 @@ class MikrotikLanModule : Module() {
       val b3 = readExactByte(input)
       return ((b0 and 0x0F) shl 24) or (b1 shl 16) or (b2 shl 8) or b3
     }
+    if (b0 != 0xF0) {
+      throw RouterApiException("PROTOCOL_ERROR", "Invalid RouterOS API word length prefix: 0x${b0.toString(16)}")
+    }
     val b1 = readExactByte(input)
     val b2 = readExactByte(input)
     val b3 = readExactByte(input)
     val b4 = readExactByte(input)
+    if ((b1 and 0x80) != 0) {
+      throw RouterApiException("PROTOCOL_ERROR", "RouterOS API word length overflow")
+    }
     return (b1 shl 24) or (b2 shl 16) or (b3 shl 8) or b4
   }
 
@@ -660,6 +705,9 @@ class MikrotikLanModule : Module() {
     while (true) {
       val len = readWordLength(input)
       if (len == 0) break
+      if (len < 0 || len > MAX_WORD_LENGTH) {
+        throw RouterApiException("PROTOCOL_ERROR", "RouterOS API word length out of bounds: $len")
+      }
       val buf = ByteArray(len)
       var offset = 0
       while (offset < len) {

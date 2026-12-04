@@ -409,6 +409,8 @@ export async function uploadAndRunProvisionScript(params: {
 
   if (isRouterApiAvailable) {
     let shouldFallbackToRest = false;
+    let reachedUploadOrRun = false;
+    let createdId: string | null = null;
     try {
       // 1. Find any leftover temporary mikman-provision script
       const existingRes = await routerApiExecAsync(
@@ -424,6 +426,7 @@ export async function uploadAndRunProvisionScript(params: {
         .filter((id): id is string => Boolean(id));
 
       // 2. Remove leftovers + add fresh script
+      reachedUploadOrRun = true;
       const setupCommands: string[][] = existingIds.map((id) => [
         '/system/script/remove',
         `=.id=${id}`,
@@ -444,7 +447,7 @@ export async function uploadAndRunProvisionScript(params: {
         8728,
         12000
       );
-      const createdId = addResults[addResults.length - 1]?.ret || SCRIPT_NAME;
+      createdId = addResults[addResults.length - 1]?.ret || SCRIPT_NAME;
 
       // 3. Execute the provisioning script
       await routerApiExecAsync(
@@ -456,16 +459,6 @@ export async function uploadAndRunProvisionScript(params: {
         20000
       );
 
-      // 4. Best-effort cleanup using the new password
-      await routerApiExecAsync(
-        host,
-        params.newUser,
-        params.newPassword,
-        [['/system/script/remove', `=.id=${createdId}`]],
-        8728,
-        5000
-      ).catch(() => {});
-
       return;
     } catch (err: any) {
       if (isAuthApiError(err)) {
@@ -476,13 +469,33 @@ export async function uploadAndRunProvisionScript(params: {
         );
       }
       const code = String(err?.code || '').toUpperCase();
-      if (code === 'UNREACHABLE' || String(err?.message || '').includes('NATIVE_API_UNAVAILABLE')) {
+      if (
+        !reachedUploadOrRun &&
+        (code === 'UNREACHABLE' || String(err?.message || '').includes('NATIVE_API_UNAVAILABLE'))
+      ) {
         shouldFallbackToRest = true;
       } else {
         throw new MikrotikRestError(
           'SCRIPT_FAILED',
           err?.message || 'Failed to apply provisioning script via RouterOS API.'
         );
+      }
+    } finally {
+      if (createdId) {
+        // Best-effort cleanup trying new credentials first, then current credentials
+        const removeCmd = [['/system/script/remove', `=.id=${createdId}`]];
+        await routerApiExecAsync(host, params.newUser, params.newPassword, removeCmd, 8728, 5000)
+          .catch(() =>
+            routerApiExecAsync(
+              host,
+              params.currentUser,
+              params.currentPassword,
+              removeCmd,
+              8728,
+              5000
+            )
+          )
+          .catch(() => {});
       }
     }
 
@@ -564,39 +577,48 @@ export async function uploadAndRunProvisionScript(params: {
     // Fallback to script name
   }
 
-  // 3. Execute script via POST /rest/system/script/run
-  const runRes = await fetchWithTimeout(
-    `http://${host}/rest/system/script/run`,
-    {
-      method: 'POST',
-      headers: currentHeaders,
-      body: JSON.stringify({ '.id': createdId }),
-    },
-    15000
-  );
-
-  if (!runRes.ok) {
-    const body = await runRes.text().catch(() => '');
-    throw new MikrotikRestError(
-      'SCRIPT_FAILED',
-      `Failed to execute provisioning script (HTTP ${runRes.status})${body ? `: ${body.slice(0, 160)}` : ''}`,
-      runRes.status
-    );
-  }
-
-  // 4. Best-effort cleanup of the temporary script (using new credentials since Step 4 updates password)
-  const cleanupHeaders: Record<string, string> = {
-    Authorization: buildAuthHeader(params.newUser, params.newPassword),
-    Accept: 'application/json',
-  };
+  // 3. Execute script via POST /rest/system/script/run & always attempt cleanup
   try {
-    await fetchWithTimeout(
-      `http://${host}/rest/system/script/${encodeURIComponent(createdId)}`,
-      { method: 'DELETE', headers: cleanupHeaders },
-      4000
+    const runRes = await fetchWithTimeout(
+      `http://${host}/rest/system/script/run`,
+      {
+        method: 'POST',
+        headers: currentHeaders,
+        body: JSON.stringify({ '.id': createdId }),
+      },
+      15000
     );
-  } catch {
-    // Best-effort cleanup only
+
+    if (!runRes.ok) {
+      const body = await runRes.text().catch(() => '');
+      throw new MikrotikRestError(
+        'SCRIPT_FAILED',
+        `Failed to execute provisioning script (HTTP ${runRes.status})${body ? `: ${body.slice(0, 160)}` : ''}`,
+        runRes.status
+      );
+    }
+  } finally {
+    const cleanupUrl = `http://${host}/rest/system/script/${encodeURIComponent(createdId)}`;
+    const newCredHeaders: Record<string, string> = {
+      Authorization: buildAuthHeader(params.newUser, params.newPassword),
+      Accept: 'application/json',
+    };
+    try {
+      const delRes = await fetchWithTimeout(
+        cleanupUrl,
+        { method: 'DELETE', headers: newCredHeaders },
+        4000
+      );
+      if (!delRes.ok) {
+        await fetchWithTimeout(cleanupUrl, { method: 'DELETE', headers: currentHeaders }, 4000).catch(
+          () => {}
+        );
+      }
+    } catch {
+      await fetchWithTimeout(cleanupUrl, { method: 'DELETE', headers: currentHeaders }, 4000).catch(
+        () => {}
+      );
+    }
   }
 }
 
@@ -615,10 +637,11 @@ export interface ParsedStickerData {
  */
 export function parseWifiQrCode(raw: string): { ssid?: string; password?: string } | null {
   if (!raw || !raw.toUpperCase().startsWith('WIFI:')) return null;
-  const ssidMatch = raw.match(/S:([^;]*);/i);
-  const passMatch = raw.match(/P:([^;]*);/i);
-  const ssid = ssidMatch?.[1]?.trim() || undefined;
-  const password = passMatch?.[1]?.trim() || undefined;
+  const unescape = (val: string) => val.replace(/\\([;:,\\])/g, '$1').trim();
+  const ssidMatch = raw.match(/(?:^WIFI:|;)S:((?:\\.|[^;])*)(?:;|$)/i);
+  const passMatch = raw.match(/(?:^WIFI:|;)P:((?:\\.|[^;])*)(?:;|$)/i);
+  const ssid = ssidMatch?.[1] ? unescape(ssidMatch[1]) || undefined : undefined;
+  const password = passMatch?.[1] ? unescape(passMatch[1]) || undefined : undefined;
   if (!ssid && !password) return null;
   return { ssid, password };
 }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -26,6 +26,15 @@ export default function RevenueScreen() {
   const [data, setData] = useState<RevenueStatsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedBarIdx, setSelectedBarIdx] = useState<number | null>(null);
+  const reqIdRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const dateBounds = useMemo(() => {
     if (range === 'all') return { startDate: undefined, endDate: undefined };
@@ -39,17 +48,22 @@ export default function RevenueScreen() {
   }, [range]);
 
   const loadStats = useCallback(async (isRef = false) => {
+    const reqId = ++reqIdRef.current;
     if (!isRef) setLoading(true);
     setError(null);
     try {
       const res = await fetchRevenueStatsAPI(dateBounds.startDate, dateBounds.endDate);
+      if (!mountedRef.current || reqId !== reqIdRef.current) return;
       setData(res);
       setSelectedBarIdx(null);
     } catch (e: any) {
+      if (!mountedRef.current || reqId !== reqIdRef.current) return;
       setError(e?.message || 'Failed to load revenue statistics');
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (mountedRef.current && reqId === reqIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [dateBounds]);
 

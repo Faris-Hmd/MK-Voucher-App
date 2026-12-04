@@ -169,27 +169,33 @@ export interface NotificationTapPayload {
   tab?: 'home' | 'vouchers' | 'profiles' | 'revenue' | 'users' | 'settings';
 }
 
+let lastHandledNotificationId: string | null = null;
+
 export function subscribeToNotificationTaps(
   onTap: (payload: NotificationTapPayload) => void
 ): () => void {
-  const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-    const data = (response?.notification?.request?.content?.data || {}) as NotificationTapPayload;
+  let cancelled = false;
+
+  const handleResponse = (response: Notifications.NotificationResponse | null) => {
+    if (cancelled || !response) return;
+    const notifId = response.notification?.request?.identifier ?? null;
+    if (notifId && notifId === lastHandledNotificationId) return;
+    const data = (response.notification?.request?.content?.data || {}) as NotificationTapPayload;
     if (data && (data.type || data.routerId || data.tab)) {
+      if (notifId) lastHandledNotificationId = notifId;
       onTap(data);
     }
-  });
+  };
+
+  const sub = Notifications.addNotificationResponseReceivedListener(handleResponse);
 
   // Also check if app was cold-started by tapping a notification
   Notifications.getLastNotificationResponseAsync()
-    .then((last) => {
-      const data = (last?.notification?.request?.content?.data || {}) as NotificationTapPayload;
-      if (data && (data.type || data.routerId || data.tab)) {
-        onTap(data);
-      }
-    })
+    .then(handleResponse)
     .catch(() => {});
 
   return () => {
+    cancelled = true;
     sub.remove();
   };
 }

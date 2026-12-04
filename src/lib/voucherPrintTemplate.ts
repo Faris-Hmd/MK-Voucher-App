@@ -13,7 +13,12 @@ const escapeHtml = (str: string): string =>
     .replace(/"/g, '&quot;');
 
 const sanitizeFilenamePart = (str: string, fallback: string): string =>
-  str.replace(/[|/\\:*?"<>]+/g, ' ').replace(/\s+/g, ' ').trim() || fallback;
+  String(str || '')
+    .replace(/[|/\\:*?"<>#%]+/g, ' ')
+    .replace(/[\x00-\x1F\x7F]+/g, '')
+    .replace(/^\.+|\.+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim() || fallback;
 
 const WIFI_ICON_SVG = `<svg class="wifi-ico" viewBox="0 0 16 14" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="11.5" r="1.4" fill="#000"/><path d="M5 8.8 Q8 6.3 11 8.8" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"/><path d="M2.2 6 Q8 1.8 13.8 6" fill="none" stroke="#000" stroke-width="1.3" stroke-linecap="round"/></svg>`;
 
@@ -85,9 +90,6 @@ export function buildVoucherPrintHtml({
         <html>
           <head>
             <meta charset="utf-8" />
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-            <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&display=swap" rel="stylesheet" />
             <style>
               @page { size: A4 portrait; margin: 0; }
               * { box-sizing: border-box; margin: 0; padding: 0; }

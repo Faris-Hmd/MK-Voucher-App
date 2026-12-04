@@ -135,8 +135,17 @@ export default function DirectProvisionScreen({
   const [failureReason, setFailureReason] = useState('');
   const [scriptAlreadyApplied, setScriptAlreadyApplied] = useState(false);
 
+  const scanIdRef = useRef(0);
+  const internetCheckIdRef = useRef(0);
+  const provisioningInFlightRef = useRef(false);
+  const lastRegisteredKeyRef = useRef<string | null>(null);
+
   const resetAll = useCallback(() => {
     cancelledRef.current = false;
+    scanIdRef.current += 1;
+    internetCheckIdRef.current += 1;
+    provisioningInFlightRef.current = false;
+    lastRegisteredKeyRef.current = null;
     setStep('choice');
     setSetupMode('auto');
     setManualName('');
@@ -189,10 +198,11 @@ export default function DirectProvisionScreen({
   }, [visible, resetAll]);
 
   const runDiscovery = useCallback(async () => {
+    const scanId = ++scanIdRef.current;
     setScanningLan(true);
     try {
       const info = await getLanInfoAsync();
-      if (cancelledRef.current) return;
+      if (cancelledRef.current || scanId !== scanIdRef.current) return;
       if (info.gatewayIp) {
         setManualIp(info.gatewayIp);
       }
@@ -211,7 +221,7 @@ export default function DirectProvisionScreen({
         ),
       ]);
 
-      if (cancelledRef.current) return;
+      if (cancelledRef.current || scanId !== scanIdRef.current) return;
 
       const merged = new Map<string, DiscoveredRouter>();
       for (const dev of mndpResults) {
@@ -237,8 +247,12 @@ export default function DirectProvisionScreen({
       }
 
       setDiscovered(Array.from(merged.values()));
+    } catch {
+      if (!cancelledRef.current && scanId === scanIdRef.current) {
+        setDiscovered([]);
+      }
     } finally {
-      if (!cancelledRef.current) {
+      if (!cancelledRef.current && scanId === scanIdRef.current) {
         setScanningLan(false);
         setHasScannedOnce(true);
       }
@@ -253,6 +267,7 @@ export default function DirectProvisionScreen({
     }
     try {
       setCreatingManual(true);
+      await unbindNetworkAsync().catch(() => {});
       const res = await generateCloudScriptAPI({
         id: `new-${Date.now()}`,
         name: manualName.trim(),
@@ -260,13 +275,21 @@ export default function DirectProvisionScreen({
         wifiName: manualWifi.trim() || manualName.trim(),
         owners: userEmail ? [userEmail] : undefined,
       });
+      if (cancelledRef.current) return;
       setGeneratedScript(res?.script || '');
-      await onProvisioned();
+      try {
+        await onProvisioned();
+      } catch {}
+      if (cancelledRef.current) return;
       setStep('manual_script');
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to generate setup script.');
+      if (!cancelledRef.current) {
+        Alert.alert('Error', e?.message || 'Failed to generate setup script.');
+      }
     } finally {
-      setCreatingManual(false);
+      if (!cancelledRef.current) {
+        setCreatingManual(false);
+      }
     }
   };
 
@@ -276,6 +299,17 @@ export default function DirectProvisionScreen({
     setDiscovered([]);
     setHasScannedOnce(false);
     runDiscovery();
+  };
+
+  const resetSelectedRouterContext = () => {
+    internetCheckIdRef.current += 1;
+    lastRegisteredKeyRef.current = null;
+    setRouterName('');
+    setRouterHasInternet(null);
+    setDeviceInfo(null);
+    setGeneratedScript(null);
+    setCreatedRouter(null);
+    setScriptAlreadyApplied(false);
   };
 
   const handleSelectRouter = (router: DiscoveredRouter) => {
@@ -292,6 +326,7 @@ export default function DirectProvisionScreen({
       setShowManualIp(true);
       return;
     }
+    resetSelectedRouterContext();
     setSelectedCandidate(router);
     setTargetIp(router.ip);
     setLoginError(null);
@@ -304,6 +339,7 @@ export default function DirectProvisionScreen({
       Alert.alert('IP Required', 'Enter the MikroTik IP address (usually 192.168.88.1).');
       return;
     }
+    resetSelectedRouterContext();
     setSelectedCandidate({
       ip: trimmed,
       mac: '',
@@ -331,6 +367,7 @@ export default function DirectProvisionScreen({
 
     setVerifyingLogin(true);
     setLoginError(null);
+    let keepBoundForInternetCheck = false;
     try {
       await bindToLanNetworkAsync().catch(() => false);
       const info = await testMikrotikConnection(ip, user, currentPassword);
@@ -346,23 +383,39 @@ export default function DirectProvisionScreen({
         setRouterName(suggested);
       }
 
+      const checkId = ++internetCheckIdRef.current;
+      keepBoundForInternetCheck = true;
       checkRouterHasInternet(ip, user, currentPassword)
         .then((hasNet) => {
-          if (!cancelledRef.current) setRouterHasInternet(hasNet);
+          if (!cancelledRef.current && checkId === internetCheckIdRef.current) {
+            setRouterHasInternet(hasNet);
+          }
         })
         .catch(() => {
-          if (!cancelledRef.current) setRouterHasInternet(null);
+          if (!cancelledRef.current && checkId === internetCheckIdRef.current) {
+            setRouterHasInternet(null);
+          }
+        })
+        .finally(() => {
+          if (checkId === internetCheckIdRef.current) {
+            unbindNetworkAsync().catch(() => {});
+          }
         });
 
       setConfigError(null);
       setStep('new_password');
     } catch (err: any) {
-      if (err instanceof MikrotikRestError) {
-        setLoginError(err.message);
-      } else {
-        setLoginError(err?.message || 'Could not sign in to the router.');
+      if (!cancelledRef.current) {
+        if (err instanceof MikrotikRestError) {
+          setLoginError(err.message);
+        } else {
+          setLoginError(err?.message || 'Could not sign in to the router.');
+        }
       }
     } finally {
+      if (!keepBoundForInternetCheck) {
+        unbindNetworkAsync().catch(() => {});
+      }
       if (!cancelledRef.current) {
         setVerifyingLogin(false);
       }
@@ -387,6 +440,7 @@ export default function DirectProvisionScreen({
   };
 
   const handleStartProvisioning = async () => {
+    if (provisioningInFlightRef.current) return;
     setConfigError(null);
     const trimmedName = routerName.trim() || deviceInfo?.boardName || 'MikroTik Router';
     const trimmedPass = newPassword.trim();
@@ -401,136 +455,169 @@ export default function DirectProvisionScreen({
       return;
     }
 
-    setStep('provisioning');
-    setStageServer('active');
-    setStagePush('pending');
-    setStageOnline('pending');
-    setScriptAlreadyApplied(false);
-    setStatusNote('Registering router...');
-
-    let script = '';
-    let routerObj: RouterConfig | null = null;
-    const routerId = `new-${Date.now()}`;
-
-    // 1. Register on server
+    provisioningInFlightRef.current = true;
     try {
-      await unbindNetworkAsync().catch(() => {});
-      const timezone =
-        (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) ||
-        undefined;
+      setStep('provisioning');
+      setStageServer('active');
+      setStagePush('pending');
+      setStageOnline('pending');
+      setScriptAlreadyApplied(false);
+      setStatusNote('Registering router...');
 
-      const res = await generateCloudScriptAPI({
-        id: routerId,
-        name: trimmedName,
-        model,
-        wifiName: trimmedName,
-        user: trimmedUser,
-        password: trimmedPass,
-        owners: userEmail ? [userEmail] : undefined,
-        timezone,
-      });
+      const registrationKey = `${trimmedName}|${model}|${trimmedUser}|${trimmedPass}`;
+      let script = '';
+      let routerObj: RouterConfig | null = null;
+      let routerId = `new-${Date.now()}`;
 
-      if (!res?.script) {
-        throw new Error('Server did not return a setup script.');
+      // 1. Register on server (reuse existing registration if retrying Stage 2 with same settings)
+      if (
+        generatedScript &&
+        createdRouter &&
+        lastRegisteredKeyRef.current === registrationKey
+      ) {
+        script = generatedScript;
+        routerObj = createdRouter;
+        routerId = createdRouter.id || routerId;
+        setStageServer('done');
+      } else {
+        try {
+          await unbindNetworkAsync().catch(() => {});
+          const timezone =
+            (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) ||
+            undefined;
+
+          const res = await generateCloudScriptAPI({
+            id: routerId,
+            name: trimmedName,
+            model,
+            wifiName: trimmedName,
+            user: trimmedUser,
+            password: trimmedPass,
+            owners: userEmail ? [userEmail] : undefined,
+            timezone,
+          });
+
+          if (cancelledRef.current) return;
+          if (!res?.script) {
+            throw new Error('Server did not return a setup script.');
+          }
+
+          script = String(res.script);
+          setGeneratedScript(script);
+
+          const serverRouter = res.router || {};
+          const resolvedId = String(serverRouter.id || routerId);
+          routerObj = {
+            id: resolvedId,
+            name: serverRouter.name || trimmedName,
+            ip: serverRouter.host || serverRouter.vpnIp || targetIp,
+            user: serverRouter.user || trimmedUser,
+            pass: trimmedPass,
+            model: serverRouter.model || model,
+            wifiName: serverRouter.wifiName || trimmedName,
+            vpnIp: serverRouter.vpnIp,
+            isCloudManaged: true,
+          };
+          setCreatedRouter(routerObj);
+          lastRegisteredKeyRef.current = registrationKey;
+          setStageServer('done');
+        } catch (err: any) {
+          if (cancelledRef.current) return;
+          setStageServer('error');
+          setFailureTitle('Registration Failed');
+          setFailureReason(
+            err?.message || 'Could not reach MikMan server. Make sure the router has internet access.'
+          );
+          setStep('failed');
+          return;
+        }
       }
 
-      script = String(res.script);
-      setGeneratedScript(script);
+      if (cancelledRef.current) return;
 
-      const serverRouter = res.router || {};
-      const resolvedId = String(serverRouter.id || routerId);
-      routerObj = {
-        id: resolvedId,
-        name: serverRouter.name || trimmedName,
-        ip: serverRouter.host || serverRouter.vpnIp || targetIp,
-        user: serverRouter.user || trimmedUser,
-        pass: trimmedPass,
-        model: serverRouter.model || model,
-        wifiName: serverRouter.wifiName || trimmedName,
-        vpnIp: serverRouter.vpnIp,
-        isCloudManaged: true,
-      };
-      setCreatedRouter(routerObj);
-      setStageServer('done');
-    } catch (err: any) {
-      setStageServer('error');
-      setFailureTitle('Registration Failed');
-      setFailureReason(
-        err?.message || 'Could not reach MikMan server. Make sure the router has internet access.'
-      );
-      setStep('failed');
-      return;
-    }
+      // 2. Push script & new password to MikroTik
+      setStagePush('active');
+      setStatusNote('Applying settings to router...');
+      try {
+        await bindToLanNetworkAsync().catch(() => false);
+        await uploadAndRunProvisionScript({
+          ip: targetIp,
+          currentUser: trimmedUser,
+          currentPassword,
+          newUser: trimmedUser,
+          newPassword: trimmedPass,
+          script,
+        });
+        await unbindNetworkAsync().catch(() => {});
+        if (cancelledRef.current) return;
+        setStagePush('done');
+        setScriptAlreadyApplied(true);
+      } catch (err: any) {
+        await unbindNetworkAsync().catch(() => {});
+        if (cancelledRef.current) return;
+        setStagePush('error');
+        setFailureTitle('Could Not Apply Setup');
+        setFailureReason(
+          err?.message || 'Lost connection to the router. Stay connected to the router Wi-Fi and try again.'
+        );
+        setStep('failed');
+        return;
+      }
 
-    if (cancelledRef.current) return;
+      if (cancelledRef.current) return;
 
-    // 2. Push script & new password to MikroTik
-    setStagePush('active');
-    setStatusNote('Applying settings to router...');
-    try {
-      await bindToLanNetworkAsync().catch(() => false);
-      await uploadAndRunProvisionScript({
-        ip: targetIp,
-        currentUser: trimmedUser,
-        currentPassword,
-        newUser: trimmedUser,
-        newPassword: trimmedPass,
-        script,
-      });
-      await unbindNetworkAsync().catch(() => {});
-      setStagePush('done');
-      setScriptAlreadyApplied(true);
-    } catch (err: any) {
-      await unbindNetworkAsync().catch(() => {});
-      setStagePush('error');
-      setFailureTitle('Could Not Apply Setup');
-      setFailureReason(
-        err?.message || 'Lost connection to the router. Stay connected to the router Wi-Fi and try again.'
-      );
-      setStep('failed');
-      return;
-    }
+      // 3. Wait for router to come online
+      setStageOnline('active');
+      const pollRouterId = routerObj?.id || routerId;
+      const isOnline = await pollUntilOnline(pollRouterId);
+      if (cancelledRef.current) return;
 
-    if (cancelledRef.current) return;
-
-    // 3. Wait for router to come online
-    setStageOnline('active');
-    const pollRouterId = routerObj?.id || routerId;
-    const isOnline = await pollUntilOnline(pollRouterId);
-    if (cancelledRef.current) return;
-
-    if (isOnline) {
-      setStageOnline('done');
-      await onProvisioned(routerObj || undefined);
-      setStep('success');
-    } else {
-      setStageOnline('error');
-      setFailureTitle('Router Not Online Yet');
-      setFailureReason(
-        'Setup was applied, but the router has not connected yet. Check that the internet cable is plugged into the MikroTik, then check again.'
-      );
-      await onProvisioned(routerObj || undefined);
-      setStep('failed');
+      if (isOnline) {
+        setStageOnline('done');
+        try {
+          await onProvisioned(routerObj || undefined);
+        } catch {}
+        if (!cancelledRef.current) setStep('success');
+      } else {
+        setStageOnline('error');
+        setFailureTitle('Router Not Online Yet');
+        setFailureReason(
+          'Setup was applied, but the router has not connected yet. Check that the internet cable is plugged into the MikroTik, then check again.'
+        );
+        try {
+          await onProvisioned(routerObj || undefined);
+        } catch {}
+        if (!cancelledRef.current) setStep('failed');
+      }
+    } finally {
+      provisioningInFlightRef.current = false;
     }
   };
 
   const handleRetryOnlineCheck = async () => {
-    if (!createdRouter?.id) return;
-    setStep('provisioning');
-    setStageServer('done');
-    setStagePush('done');
-    setStageOnline('active');
+    if (!createdRouter?.id || provisioningInFlightRef.current) return;
+    provisioningInFlightRef.current = true;
+    try {
+      setStep('provisioning');
+      setStageServer('done');
+      setStagePush('done');
+      setStageOnline('active');
 
-    const isOnline = await pollUntilOnline(createdRouter.id);
-    if (cancelledRef.current) return;
+      const isOnline = await pollUntilOnline(createdRouter.id);
+      if (cancelledRef.current) return;
 
-    if (isOnline) {
-      setStageOnline('done');
-      await onProvisioned(createdRouter);
-      setStep('success');
-    } else {
-      setStageOnline('error');
-      setStep('failed');
+      if (isOnline) {
+        setStageOnline('done');
+        try {
+          await onProvisioned(createdRouter);
+        } catch {}
+        if (!cancelledRef.current) setStep('success');
+      } else {
+        setStageOnline('error');
+        setStep('failed');
+      }
+    } finally {
+      provisioningInFlightRef.current = false;
     }
   };
 
@@ -993,7 +1080,7 @@ export default function DirectProvisionScreen({
                         onChangeText={setManualIp}
                         placeholder="192.168.88.1"
                         placeholderTextColor={colors.textDim}
-                        keyboardType="decimal-pad"
+                        keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'default'}
                         autoCapitalize="none"
                         autoCorrect={false}
                         style={[styles.input, s.monoInput]}

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   darkColors,
@@ -32,17 +32,26 @@ const THEME_KEY = '@theme_mode';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setMode] = useState<ThemeMode>('dark');
+  const userToggledRef = useRef(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(THEME_KEY).then((saved) => {
-      if (saved === 'light' || saved === 'dark') setMode(saved);
-    });
+    let active = true;
+    AsyncStorage.getItem(THEME_KEY)
+      .then((saved) => {
+        if (!active || userToggledRef.current) return;
+        if (saved === 'light' || saved === 'dark') setMode(saved);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const toggleTheme = useCallback(() => {
+    userToggledRef.current = true;
     setMode((prev) => {
       const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
-      AsyncStorage.setItem(THEME_KEY, next);
+      AsyncStorage.setItem(THEME_KEY, next).catch(() => {});
       return next;
     });
   }, []);

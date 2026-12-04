@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -33,13 +33,34 @@ export default function UsersScreen() {
   const [clients, setClients] = useState<NetworkClient[]>([]);
   const [activeTab, setActiveTab] = useState<'signedIn' | 'waiting' | 'all'>('signedIn');
   const [search, setSearch] = useState('');
-  const [selectedClient, setSelectedClient] = useState<NetworkClient | null>(null);
+  const [selectedClientKey, setSelectedClientKey] = useState<string | null>(null);
   const [disconnecting, setDisconnecting] = useState(false);
+  const reqIdRef = useRef(0);
+  const mountedRef = useRef(true);
+  const disconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const getClientKey = (c: NetworkClient) =>
+    String(c.sessionId || c.id || c.mac || c.ip || c.user || '');
+
+  const selectedClient = useMemo(
+    () => (selectedClientKey ? clients.find((c) => getClientKey(c) === selectedClientKey) ?? null : null),
+    [clients, selectedClientKey]
+  );
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (disconnectTimerRef.current) clearTimeout(disconnectTimerRef.current);
+    };
+  }, []);
 
   const loadData = useCallback(async (isRef = false) => {
+    const reqId = ++reqIdRef.current;
     if (!isRef) setLoading(true);
     try {
       const raw = await fetchNetworkClientsAPI();
+      if (!mountedRef.current || reqId !== reqIdRef.current) return;
       const normalized = (Array.isArray(raw) ? raw : []).map((c: any) => {
         const isExplicitTrue = c.isSignedIn === true || c.isSignedIn === 'true';
         const hasSession = Boolean(c.sessionId && c.sessionId !== 'null' && c.sessionId !== '');
@@ -59,10 +80,14 @@ export default function UsersScreen() {
       });
       setClients(normalized);
     } catch (e) {
-      console.error('Error loading users:', e);
+      if (mountedRef.current && reqId === reqIdRef.current) {
+        console.error('Error loading users:', e);
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (mountedRef.current && reqId === reqIdRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
@@ -111,23 +136,32 @@ export default function UsersScreen() {
   const [pendingDisconnect, setPendingDisconnect] = useState<NetworkClient | null>(null);
 
   const handleDisconnect = (client: NetworkClient) => {
-    setPendingDisconnect(client);
+    setSelectedClientKey(null);
+    if (disconnectTimerRef.current) clearTimeout(disconnectTimerRef.current);
+    disconnectTimerRef.current = setTimeout(() => {
+      setPendingDisconnect(client);
+    }, 240);
   };
 
   const executeDisconnect = async () => {
     if (!pendingDisconnect) return;
+    const target =
+      pendingDisconnect.sessionId ||
+      pendingDisconnect.user ||
+      pendingDisconnect.name ||
+      pendingDisconnect.mac ||
+      pendingDisconnect.ip ||
+      '';
+    if (!target) {
+      setPendingDisconnect(null);
+      Alert.alert('Error', 'Missing session identifier for this user.');
+      return;
+    }
     try {
       setDisconnecting(true);
-      const target =
-        pendingDisconnect.sessionId ||
-        pendingDisconnect.user ||
-        pendingDisconnect.name ||
-        pendingDisconnect.mac ||
-        pendingDisconnect.ip ||
-        '';
       await removeActiveSessionAPI(target);
       setPendingDisconnect(null);
-      setSelectedClient(null);
+      setSelectedClientKey(null);
       await loadData(true);
     } catch (e: any) {
       setPendingDisconnect(null);
@@ -230,7 +264,7 @@ export default function UsersScreen() {
                   <TouchableOpacity
                     key={client.id || client.mac || `${devName}_${idx}`}
                     activeOpacity={0.7}
-                    onPress={() => setSelectedClient(client)}
+                    onPress={() => setSelectedClientKey(getClientKey(client))}
                     style={[s.clientRow, idx < list.length - 1 && s.clientRowBorder]}
                   >
                     <View style={[s.clientIcon, client.isSignedIn && s.clientIconSignedIn]}>
@@ -279,7 +313,7 @@ export default function UsersScreen() {
       {/* Client Detail Drawer */}
       <BottomDrawer
         visible={Boolean(selectedClient)}
-        onClose={() => setSelectedClient(null)}
+        onClose={() => setSelectedClientKey(null)}
         dismissDisabled={disconnecting}
         title={selectedClient?.dhcpHostName || selectedClient?.name || 'Client Details'}
         heightRatio={0.62}

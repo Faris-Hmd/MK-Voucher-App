@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -16,7 +16,7 @@ import { useTheme, useThemedStyles } from '../ThemeContext';
 import { ColorPalette, fontSizes, fonts, radii, spacing } from '../theme';
 import PageHeaderCard from '../components/PageHeaderCard';
 import BottomDrawer from '../components/BottomDrawer';
-import { loadConfig, RouterConfig } from '../store';
+import { loadConfig, saveConfig, RouterConfig } from '../store';
 import {
   fetchRouterStatusAPI,
   updateRouterProfileAPI,
@@ -68,6 +68,14 @@ export default function RouterSettingsScreen({
   const [genScript, setGenScript] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [scriptText, setScriptText] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
     try {
@@ -100,17 +108,20 @@ export default function RouterSettingsScreen({
     if (!router?.id) return;
     try {
       setSavingInfo(true);
-      await updateRouterProfileAPI(router.id, {
+      const updates = {
         name: name.trim(),
         model,
         timezone: timezone.trim(),
-      });
+      };
+      await updateRouterProfileAPI(router.id, updates);
+      const updatedRouter = { ...router, ...updates };
+      await saveConfig(updatedRouter);
+      if (mountedRef.current) setRouter(updatedRouter);
       Alert.alert('Saved', 'Router information updated successfully.');
-      await loadData();
     } catch (e: any) {
       Alert.alert('Save Failed', e?.message || 'Could not update router info.');
     } finally {
-      setSavingInfo(false);
+      if (mountedRef.current) setSavingInfo(false);
     }
   };
 
@@ -121,14 +132,17 @@ export default function RouterSettingsScreen({
     }
     try {
       setSavingWifi(true);
-      await provisionWifiSSIDAPI(router.id, wifiSsid.trim());
-      await updateRouterProfileAPI(router.id, { wifiName: wifiSsid.trim() });
+      const trimmedSsid = wifiSsid.trim();
+      await provisionWifiSSIDAPI(router.id, trimmedSsid);
+      await updateRouterProfileAPI(router.id, { wifiName: trimmedSsid });
+      const updatedRouter = { ...router, wifiName: trimmedSsid };
+      await saveConfig(updatedRouter);
+      if (mountedRef.current) setRouter(updatedRouter);
       Alert.alert('Updated', 'Wi-Fi SSID provisioned on router.');
-      await loadData();
     } catch (e: any) {
       Alert.alert('Error', e?.message || 'Failed to update Wi-Fi SSID.');
     } finally {
-      setSavingWifi(false);
+      if (mountedRef.current) setSavingWifi(false);
     }
   };
 
@@ -136,18 +150,21 @@ export default function RouterSettingsScreen({
     if (!router?.id) return;
     try {
       setSavingBrand(true);
-      await updateRouterProfileAPI(router.id, {
+      const updates = {
         useCustomHotspotName: Boolean(hotspotName.trim()),
         hotspotWifiName: hotspotName.trim(),
         useCustomPrintLabel: Boolean(cardLabel.trim()),
         cardPrintLabel: cardLabel.trim(),
-      });
+      };
+      await updateRouterProfileAPI(router.id, updates);
+      const updatedRouter = { ...router, ...updates };
+      await saveConfig(updatedRouter);
+      if (mountedRef.current) setRouter(updatedRouter);
       Alert.alert('Saved', 'Branding settings updated.');
-      await loadData();
     } catch (e: any) {
       Alert.alert('Error', e?.message || 'Failed to save branding.');
     } finally {
-      setSavingBrand(false);
+      if (mountedRef.current) setSavingBrand(false);
     }
   };
 
@@ -182,18 +199,27 @@ export default function RouterSettingsScreen({
         let done = false;
         let attempts = 0;
         while (!done && attempts < 45) {
+          if (!mountedRef.current) return;
           await new Promise((r) => setTimeout(r, 2000));
+          if (!mountedRef.current) return;
           attempts++;
           const job = await fetchHotspotUploadJobStatusAPI(router.id, res.jobId);
           if (job.status === 'completed') done = true;
           else if (job.status === 'failed') throw new Error(job.error || 'Upload failed');
         }
+        if (!done) {
+          throw new Error('Hotspot file upload timed out before completing.');
+        }
       }
-      Alert.alert('Success', 'Hotspot portal files uploaded to router.');
+      if (mountedRef.current) {
+        Alert.alert('Success', 'Hotspot portal files uploaded to router.');
+      }
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to upload hotspot files.');
+      if (mountedRef.current) {
+        Alert.alert('Error', e?.message || 'Failed to upload hotspot files.');
+      }
     } finally {
-      setProvFiles(false);
+      if (mountedRef.current) setProvFiles(false);
     }
   };
 

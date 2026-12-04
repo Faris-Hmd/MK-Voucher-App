@@ -28,20 +28,28 @@ export const getAuthHeadersClient = async (): Promise<Record<string, string>> =>
   return headers;
 };
 
+let refreshInFlight: Promise<string | null> | null = null;
+
 const refreshAuthToken = async (): Promise<string | null> => {
-  try {
-    const { data, error } = await supabase.auth.refreshSession();
-    if (!error && data.session?.access_token) {
-      supabaseAccessToken = data.session.access_token;
-      return data.session.access_token;
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const { data, error } = await supabase.auth.refreshSession();
+      if (!error && data.session?.access_token) {
+        supabaseAccessToken = data.session.access_token;
+        return data.session.access_token;
+      }
+      const { data: fallback } = await supabase.auth.getSession();
+      const freshToken = fallback.session?.access_token ?? null;
+      supabaseAccessToken = freshToken;
+      return freshToken;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
     }
-    const { data: fallback } = await supabase.auth.getSession();
-    const freshToken = fallback.session?.access_token ?? null;
-    supabaseAccessToken = freshToken;
-    return freshToken;
-  } catch {
-    return null;
-  }
+  })();
+  return refreshInFlight;
 };
 
 export interface UserData {
@@ -234,22 +242,37 @@ export interface PlanCatalogItem {
   description?: string;
 }
 
+const DEFAULT_API_TIMEOUT_MS = 25000;
+
 const callServerAPI = async (
   endpoint: string,
-  options: { method?: string; body?: any } = {}
+  options: { method?: string; body?: any; timeoutMs?: number } = {}
 ): Promise<any> => {
-  const { method = 'GET', body } = options;
+  const { method = 'GET', body, timeoutMs = DEFAULT_API_TIMEOUT_MS } = options;
   const authHeaders = await getAuthHeadersClient();
 
-  const doRequest = (headers: Record<string, string>) =>
-    fetch(`${SERVER_URL}${endpoint}`, {
-      method,
-      headers: {
-        ...headers,
-        'Content-Type': 'application/json',
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
+  const doRequest = async (headers: Record<string, string>) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(`${SERVER_URL}${endpoint}`, {
+        method,
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: controller.signal,
+      });
+    } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        throw new Error('Request timed out. Check your internet connection.');
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
 
   let res = await doRequest(authHeaders);
 
@@ -376,12 +399,8 @@ export const fetchRouterProfilesAPI = async (): Promise<RouterConfig[]> => {
 };
 
 export const fetchAllRoutersStatusAPI = async (): Promise<any[]> => {
-  try {
-    const data = await callServerAPI('/api/routers');
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
+  const data = await callServerAPI('/api/routers');
+  return Array.isArray(data) ? data : [];
 };
 
 export const fetchRouterStatusAPI = async (explicitId?: string): Promise<RouterStatusResponse> => {

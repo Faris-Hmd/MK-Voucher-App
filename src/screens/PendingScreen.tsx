@@ -20,7 +20,8 @@ export default function PendingScreen({ email, isExpired = false }: PendingScree
     try {
       setLoading(true);
       await GoogleSignin.signOut().catch(() => {});
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
     } catch (error: any) {
       console.error('Sign Out Error:', error);
       Alert.alert('Error', 'Failed to sign out. Please try again.');

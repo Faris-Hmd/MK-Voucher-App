@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -48,16 +48,36 @@ export default function CreateBatchDrawer({
   const [jobProgress, setJobProgress] = useState<number | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (visible) {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
       setErrorMsg(null);
       setSuccessMsg(null);
       setJobProgress(null);
       setProfileMenuOpen(false);
-      if (profiles.length > 0 && !createProfile) {
-        setCreateProfile(profiles[0].name || profiles[0].id || '');
-      }
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    if (profiles.length === 0) {
+      setCreateProfile('');
+      return;
+    }
+    const stillValid = profiles.some((p) => (p.name || p.id || '') === createProfile);
+    if (!stillValid) {
+      setCreateProfile(profiles[0].name || profiles[0].id || '');
     }
   }, [visible, profiles, createProfile]);
 
@@ -99,7 +119,9 @@ export default function CreateBatchDrawer({
       setSuccessMsg(`Generated ${count} vouchers for "${createProfile}".`);
       setComment('');
 
-      setTimeout(() => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
         setIsSubmitting(false);
         setJobProgress(null);
         onClose();

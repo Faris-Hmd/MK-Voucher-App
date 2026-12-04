@@ -71,13 +71,19 @@ export default function DashboardScreen({
     return Math.min(100, Math.max(0, Math.round(Number(raw))));
   }, [isConnected, status]);
 
+  const toFiniteNum = (val: unknown): number | null => {
+    if (val == null || val === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  };
+
   const { memUsed, memTotal, memPct } = useMemo(() => {
-    const total = status?.totalMemory ?? (status?.resources ? Number(status.resources['total-memory']) : null);
-    const free = status?.freeMemory ?? (status?.resources ? Number(status.resources['free-memory']) : null);
+    const total = toFiniteNum(status?.totalMemory ?? status?.resources?.['total-memory']);
+    const free = toFiniteNum(status?.freeMemory ?? status?.resources?.['free-memory']);
     if (!isConnected || total == null || free == null || total <= 0) {
       return { memUsed: null, memTotal: null, memPct: null };
     }
-    const usedMB = Math.round((total - free) / (1024 * 1024));
+    const usedMB = Math.max(0, Math.round((total - free) / (1024 * 1024)));
     const totalMB = Math.round(total / (1024 * 1024));
     const pct = Math.min(100, Math.max(0, Math.round(((total - free) / total) * 100)));
     return { memUsed: usedMB, memTotal: totalMB, memPct: pct };
@@ -85,14 +91,14 @@ export default function DashboardScreen({
 
   const tempNum = useMemo(() => {
     if (!isConnected) return null;
-    if (status?.temperature != null) return Number(status.temperature);
+    if (status?.temperature != null) return toFiniteNum(status.temperature);
     const h = status?.health;
     if (Array.isArray(h)) {
       const t = h.find((i: any) => i.name === 'temperature' || i.name === 'cpu-temperature');
-      return t ? Number(t.value) : null;
+      return t ? toFiniteNum(t.value) : null;
     }
     const val = h?.temperature ?? h?.['cpu-temperature'];
-    return val != null ? Number(val) : null;
+    return toFiniteNum(val);
   }, [isConnected, status]);
 
   const uptimeStr = isConnected

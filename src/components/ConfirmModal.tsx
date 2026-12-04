@@ -48,14 +48,19 @@ export default function ConfirmModal({
   const scale = useRef(new Animated.Value(0.94)).current;
 
   useEffect(() => {
-    if (visible) {
+    if (visible && !rendered) {
       setRendered(true);
+    }
+  }, [visible, rendered]);
+
+  useEffect(() => {
+    if (visible && rendered) {
       opacity.stopAnimation();
       scale.stopAnimation();
       opacity.setValue(0);
       scale.setValue(0.94);
 
-      Animated.parallel([
+      const anim = Animated.parallel([
         Animated.timing(opacity, {
           toValue: 1,
           duration: 180,
@@ -68,11 +73,13 @@ export default function ConfirmModal({
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
-      ]).start();
-    } else if (rendered) {
+      ]);
+      anim.start();
+      return () => anim.stop();
+    } else if (!visible && rendered) {
       opacity.stopAnimation();
       scale.stopAnimation();
-      Animated.parallel([
+      const anim = Animated.parallel([
         Animated.timing(opacity, {
           toValue: 0,
           duration: 150,
@@ -85,9 +92,11 @@ export default function ConfirmModal({
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }),
-      ]).start(({ finished }) => {
+      ]);
+      anim.start(({ finished }) => {
         if (finished) setRendered(false);
       });
+      return () => anim.stop();
     }
   }, [visible, rendered, opacity, scale]);
 

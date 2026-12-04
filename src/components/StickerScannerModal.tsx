@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   ScrollView,
   TextInput,
+  Linking,
 } from 'react-native';
 import { CameraView, useCameraPermissions, BarcodeScanningResult } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
@@ -45,29 +46,49 @@ export default function StickerScannerModal({
   const [selectedValue, setSelectedValue] = useState('');
   const [qrMatch, setQrMatch] = useState<{ ssid?: string; password?: string } | null>(null);
 
+  const visibleRef = useRef(visible);
+  const captureIdRef = useRef(0);
+  const requestedPermRef = useRef(false);
+  const qrMatchRef = useRef<{ ssid?: string; password?: string } | null>(null);
+  visibleRef.current = visible;
+  qrMatchRef.current = qrMatch;
+
   useEffect(() => {
     if (visible) {
+      captureIdRef.current += 1;
+      requestedPermRef.current = false;
       setOcrError(null);
       setParsed(null);
       setSelectedValue('');
       setQrMatch(null);
       setTorchOn(false);
-      if (permission && !permission.granted && permission.canAskAgain) {
-        requestPermission();
-      }
+      setScanning(false);
+    } else {
+      captureIdRef.current += 1;
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    if (visible && permission && !permission.granted && permission.canAskAgain && !requestedPermRef.current) {
+      requestedPermRef.current = true;
+      requestPermission().catch(() => {});
     }
   }, [visible, permission, requestPermission]);
 
   const handleBarcodeScanned = (result: BarcodeScanningResult) => {
     if (parsed || !result?.data) return;
     const wifiQr = parseWifiQrCode(result.data);
-    if (wifiQr?.password) {
+    if (
+      wifiQr?.password &&
+      (wifiQr.password !== qrMatchRef.current?.password || wifiQr.ssid !== qrMatchRef.current?.ssid)
+    ) {
       setQrMatch(wifiQr);
     }
   };
 
   const handleCaptureSticker = async () => {
     if (!cameraRef.current || scanning) return;
+    const captureId = ++captureIdRef.current;
     setScanning(true);
     setOcrError(null);
     try {
@@ -75,21 +96,24 @@ export default function StickerScannerModal({
         quality: 0.85,
         shutterSound: false,
       });
+      if (!visibleRef.current || captureId !== captureIdRef.current) return;
       if (!photo?.uri) {
         throw new Error('Could not capture photo. Please try again.');
       }
       const ocr = await recognizeTextAsync(photo.uri);
+      if (!visibleRef.current || captureId !== captureIdRef.current) return;
       const data = parseMikrotikStickerText(ocr.lines || [], ocr.fullText || '');
+      const latestQr = qrMatchRef.current;
 
       // Merge QR password into candidates if QR was seen
-      if (qrMatch?.password && !data.candidates.includes(qrMatch.password)) {
-        data.candidates.unshift(qrMatch.password);
+      if (latestQr?.password && !data.candidates.includes(latestQr.password)) {
+        data.candidates.unshift(latestQr.password);
       }
-      if (!data.password && qrMatch?.password) {
-        data.password = qrMatch.password;
+      if (!data.password && latestQr?.password) {
+        data.password = latestQr.password;
       }
-      if (!data.wifiSsid && qrMatch?.ssid) {
-        data.wifiSsid = qrMatch.ssid;
+      if (!data.wifiSsid && latestQr?.ssid) {
+        data.wifiSsid = latestQr.ssid;
       }
 
       if (data.candidates.length === 0 && !data.password) {
@@ -101,9 +125,12 @@ export default function StickerScannerModal({
         setSelectedValue(data.password || data.candidates[0] || '');
       }
     } catch (err: any) {
+      if (!visibleRef.current || captureId !== captureIdRef.current) return;
       setOcrError(err?.message || 'Failed to scan sticker. Please try again.');
     } finally {
-      setScanning(false);
+      if (visibleRef.current && captureId === captureIdRef.current) {
+        setScanning(false);
+      }
     }
   };
 
@@ -157,8 +184,19 @@ export default function StickerScannerModal({
               <Text style={s.permDesc}>
                 Allow camera access to read the default password from the sticker on the back of your MikroTik router.
               </Text>
-              <TouchableOpacity onPress={requestPermission} style={s.primaryBtn}>
-                <Text style={s.primaryBtnText}>Grant Camera Access</Text>
+              <TouchableOpacity
+                onPress={() => {
+                  if (permission.canAskAgain) {
+                    requestPermission().catch(() => {});
+                  } else {
+                    Linking.openSettings().catch(() => {});
+                  }
+                }}
+                style={s.primaryBtn}
+              >
+                <Text style={s.primaryBtnText}>
+                  {permission.canAskAgain ? 'Grant Camera Access' : 'Open Settings'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -242,6 +280,8 @@ export default function StickerScannerModal({
                 onPress={() => {
                   setParsed(null);
                   setOcrError(null);
+                  setQrMatch(null);
+                  setSelectedValue('');
                 }}
                 style={s.secondaryBtn}
               >

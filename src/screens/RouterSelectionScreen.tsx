@@ -65,9 +65,18 @@ export default function RouterSelectionScreen({
   // Add Router Wizard
   const [directProvisionOpen, setDirectProvisionOpen] = useState(false);
 
+  const mountedRef = React.useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const fetchStatuses = useCallback(async () => {
     try {
       const list = await fetchAllRoutersStatusAPI();
+      if (!mountedRef.current) return;
       const map: Record<string, any> = {};
       list.forEach((item: any) => {
         if (item.id) map[item.id] = item;
@@ -76,7 +85,7 @@ export default function RouterSelectionScreen({
       setStatusesLoaded(true);
       saveCachedFleetStatuses(map);
     } catch {
-      setStatusesLoaded(true);
+      if (mountedRef.current) setStatusesLoaded(true);
     }
   }, []);
 
@@ -87,12 +96,14 @@ export default function RouterSelectionScreen({
         fetchRouterProfilesWithUserAPI(),
         fetchStatuses(),
       ]);
-      if (profiles && profiles.length > 0) {
+      if (Array.isArray(profiles)) {
         const mapped = profiles.map((p) => ({ ...p, isCloudManaged: true }));
         await onUpdateSavedRouters(mapped);
       }
+    } catch (err) {
+      console.warn('Failed to refresh routers:', err);
     } finally {
-      setRefreshing(false);
+      if (mountedRef.current) setRefreshing(false);
     }
   }, [fetchStatuses, onUpdateSavedRouters]);
 

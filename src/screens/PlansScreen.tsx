@@ -118,15 +118,15 @@ export default function PlansScreen({
     if (plansList.length > 0) {
       const currentSelected = plansList.find((p) => p.id === selectedPlanId);
       if (!currentSelected || currentSelected.maxRouters < routersCount) {
-        const valid =
-          plansList.find((p) => p.maxRouters >= routersCount) ||
-          plansList[plansList.length - 1];
-        if (valid) setSelectedPlanId(valid.id);
+        const valid = plansList.find((p) => p.maxRouters >= routersCount);
+        setSelectedPlanId(valid ? valid.id : '');
       }
     }
   }, [plansList, routersCount, currentQuota, userPicked, selectedPlanId]);
 
-  const selectedPlan = plansList.find((p) => p.id === selectedPlanId);
+  const selectedPlan = plansList.find(
+    (p) => p.id === selectedPlanId && p.maxRouters >= routersCount
+  );
 
   const handleSelectPlan = (plan: PlanCatalogItem) => {
     if (plan.maxRouters < routersCount) return;
@@ -160,6 +160,8 @@ export default function PlansScreen({
     try {
       setCheckingStatus(true);
       await onRefreshStatus();
+    } catch (e: any) {
+      Alert.alert('Refresh Failed', e?.message || 'Could not check account status.');
     } finally {
       setCheckingStatus(false);
     }
@@ -169,10 +171,12 @@ export default function PlansScreen({
     try {
       setSigningOut(true);
       await GoogleSignin.signOut().catch(() => {});
-      await supabase.auth.signOut();
-    } catch {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    } catch (e: any) {
       setSigningOut(false);
       setSignOutOpen(false);
+      Alert.alert('Sign Out Failed', e?.message || 'Could not sign out. Please try again.');
     }
   };
 

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -93,15 +93,24 @@ export default function AccountScreen({
       .finally(() => setLoadingNotifs(false));
   }, []);
 
+  const prefSeqRef = useRef(0);
+
   const handleTogglePref = async (patch: Partial<NotificationPreferences>) => {
-    const prev = notifPrefs;
-    const next = { ...prev, ...patch };
-    setNotifPrefs(next);
+    const seq = ++prefSeqRef.current;
+    const prevSnapshot: Partial<NotificationPreferences> = {};
+    setNotifPrefs((curr) => {
+      for (const k of Object.keys(patch) as (keyof NotificationPreferences)[]) {
+        (prevSnapshot as any)[k] = curr[k];
+      }
+      return { ...curr, ...patch };
+    });
     try {
       const res = await updateNotificationPrefsAPI(patch);
-      if (res?.preferences) setNotifPrefs(res.preferences);
+      if (res?.preferences && seq === prefSeqRef.current) {
+        setNotifPrefs(res.preferences);
+      }
     } catch (e: any) {
-      setNotifPrefs(prev);
+      setNotifPrefs((curr) => ({ ...curr, ...prevSnapshot }));
       Alert.alert('Update Failed', e?.message || 'Could not save notification preference.');
     }
   };
@@ -111,7 +120,7 @@ export default function AccountScreen({
       setSendingTest(true);
       setPushWarning(null);
       const reg = await syncPushTokenWithBackend();
-      if (!reg.token) {
+      if (!reg.token || reg.status !== 'registered') {
         setPushWarning(reg.message || 'Could not register this device for push notifications.');
         Alert.alert('Push Setup Required', reg.message || 'Could not register this device.');
         return;
@@ -168,10 +177,12 @@ export default function AccountScreen({
       setSigningOut(true);
       await unregisterPushTokenFromBackend().catch(() => {});
       await GoogleSignin.signOut().catch(() => {});
-      await supabase.auth.signOut();
-    } catch {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    } catch (e: any) {
       setSigningOut(false);
       setSignOutOpen(false);
+      Alert.alert('Sign Out Failed', e?.message || 'Could not sign out. Please try again.');
     }
   };
 

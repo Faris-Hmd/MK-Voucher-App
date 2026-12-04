@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   ScrollView,
   Image,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,6 +57,7 @@ import {
   syncPushTokenWithBackend,
   unregisterPushTokenFromBackend,
   subscribeToNotificationTaps,
+  NotificationTapPayload,
 } from './src/lib/notifications';
 
 import BrandLogo from './src/components/BrandLogo';
@@ -177,6 +179,7 @@ function AppInner() {
 
   const savedRoutersRef = useRef<RouterConfig[]>([]);
   const activeRouterRef = useRef<RouterConfig | null>(null);
+  const pendingNotifRef = useRef<NotificationTapPayload | null>(null);
   savedRoutersRef.current = savedRouters;
   activeRouterRef.current = activeRouter;
 
@@ -202,7 +205,7 @@ function AppInner() {
 
       try {
         const { profiles } = await fetchRouterProfilesWithUserAPI();
-        if (profiles && profiles.length > 0) {
+        if (Array.isArray(profiles)) {
           setSavedRouters(profiles);
           await saveSavedRouters(profiles);
         }
@@ -215,12 +218,16 @@ function AppInner() {
   }, []);
 
   const refreshStatus = useCallback(async () => {
-    if (!activeRouter) return;
+    const target = activeRouterRef.current;
+    if (!target?.id) return;
+    const routerId = target.id;
     try {
-      const data = await fetchRouterStatusAPI(activeRouter.id);
+      const data = await fetchRouterStatusAPI(routerId);
+      if (activeRouterRef.current?.id !== routerId) return;
       setRouterStatus(data);
-      saveCachedRouterStatus(activeRouter.id, data);
+      saveCachedRouterStatus(routerId, data);
     } catch {
+      if (activeRouterRef.current?.id !== routerId) return;
       const offline: RouterStatusResponse = {
         online: false,
         status: 'offline',
@@ -230,7 +237,7 @@ function AppInner() {
       };
       setRouterStatus(offline);
     }
-  }, [activeRouter]);
+  }, []);
 
   useEffect(() => {
     if (!isRouterConnected || !activeRouter) return;
@@ -244,48 +251,41 @@ function AppInner() {
     await saveSavedRouters(routers);
   };
 
-  const connectRouter = async (router: RouterConfig, useVpn: boolean): Promise<boolean> => {
+  const connectRouter = useCallback(async (router: RouterConfig, useVpn: boolean): Promise<boolean> => {
     const targetConfig = { ...router, useVpn, isCloudManaged: true };
     await saveConfig(targetConfig);
+    activeRouterRef.current = targetConfig;
     setActiveRouter(targetConfig);
     const cachedStatus =
       getCachedRouterStatus(targetConfig.id) ??
       (await loadCachedRouterStatus(targetConfig.id));
-    setRouterStatus(cachedStatus);
+    if (activeRouterRef.current?.id === targetConfig.id) {
+      setRouterStatus(cachedStatus);
+    }
     setOverlayPage('none');
     setActiveTab('home');
     setIsRouterConnected(true);
-
-    try {
-      const data = await fetchRouterStatusAPI(targetConfig.id);
-      setRouterStatus(data);
-      saveCachedRouterStatus(targetConfig.id, data);
-    } catch {
-      if (!cachedStatus) {
-        setRouterStatus({ online: false, status: 'offline', resources: null, health: null, activeUsers: 0 });
-      }
-    }
-
     return true;
-  };
+  }, []);
 
   const disconnectRouter = async () => {
     await saveConfig(null);
+    activeRouterRef.current = null;
     setActiveRouter(null);
     setRouterStatus(null);
     setIsRouterConnected(false);
     setOverlayPage('none');
   };
 
-  const handleNavigateTab = (tab: RouterTabKey) => {
+  const handleNavigateTab = useCallback((tab: RouterTabKey) => {
     setOverlayPage('none');
     setActiveTab(tab);
     const idx = TABS.findIndex((t) => t.key === tab);
     if (idx >= 0) pagerRef.current?.setPage(idx);
-  };
+  }, []);
 
-  useEffect(() => {
-    return subscribeToNotificationTaps((payload) => {
+  const applyNotificationTap = useCallback(
+    (payload: NotificationTapPayload): boolean => {
       const targetTab: RouterTabKey =
         payload.tab && TABS.some((t) => t.key === payload.tab)
           ? (payload.tab as RouterTabKey)
@@ -297,7 +297,7 @@ function AppInner() {
       if (targetRouterId) {
         if (activeRouterRef.current?.id === targetRouterId) {
           handleNavigateTab(targetTab);
-          return;
+          return true;
         }
         const match = savedRoutersRef.current.find((r) => r.id === targetRouterId);
         if (match) {
@@ -306,15 +306,35 @@ function AppInner() {
               setTimeout(() => handleNavigateTab(targetTab), 150);
             }
           });
-          return;
+          return true;
         }
+        return false;
       }
 
       if (activeRouterRef.current) {
         handleNavigateTab(targetTab);
+        return true;
+      }
+      return false;
+    },
+    [connectRouter, handleNavigateTab]
+  );
+
+  useEffect(() => {
+    return subscribeToNotificationTaps((payload) => {
+      if (!applyNotificationTap(payload)) {
+        pendingNotifRef.current = payload;
       }
     });
-  }, []);
+  }, [applyNotificationTap]);
+
+  useEffect(() => {
+    if (!pendingNotifRef.current || savedRouters.length === 0) return;
+    const pending = pendingNotifRef.current;
+    if (applyNotificationTap(pending)) {
+      pendingNotifRef.current = null;
+    }
+  }, [savedRouters, applyNotificationTap]);
 
   const handleSignOut = () => {
     setMenuOpen(false);
@@ -326,10 +346,12 @@ function AppInner() {
       setSigningOut(true);
       await unregisterPushTokenFromBackend().catch(() => {});
       await GoogleSignin.signOut().catch(() => {});
-      await supabase.auth.signOut();
-    } catch {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    } catch (err: any) {
       setSigningOut(false);
       setSignOutOpen(false);
+      Alert.alert('Sign Out Failed', err?.message || 'Could not sign out. Please try again.');
     }
   };
 
@@ -493,7 +515,7 @@ function AppInner() {
             key={activeRouter?.id || activeRouter?.name || 'router'}
             ref={pagerRef}
             style={s.flex1}
-            initialPage={0}
+            initialPage={Math.max(0, TABS.findIndex((t) => t.key === activeTab))}
             onPageSelected={(e) => setActiveTab(TABS[e.nativeEvent.position].key)}
           >
             <View key="home" style={s.flex1}>
@@ -761,17 +783,31 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const [googlePhotoFallback, setGooglePhotoFallback] = useState<string | null>(null);
-  const [authStatus, setAuthStatus] = useState<'pending' | 'approved' | 'expired' | null>(null);
+  const [authStatus, setAuthStatus] = useState<'pending' | 'approved' | 'expired' | 'error' | null>(null);
+  const [authErrorMsg, setAuthErrorMsg] = useState<string | null>(null);
   const [userData, setUserData] = useState<UserData | null>(null);
+  const evalIdRef = useRef(0);
+  const mountedRef = useRef(true);
   const { colors } = useTheme();
   const s = useThemedStyles(makeStyles);
 
-  const evaluateUserStatus = async () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const evaluateUserStatus = useCallback(async () => {
+    const reqId = ++evalIdRef.current;
     try {
+      setAuthErrorMsg(null);
       await registerUserAPI();
       const { userData: fetched } = await fetchRouterProfilesWithUserAPI();
+      if (!mountedRef.current || reqId !== evalIdRef.current) return;
       if (!fetched) {
-        setAuthStatus('approved');
+        setAuthErrorMsg('Unable to verify account status.');
+        setAuthStatus('error');
         return;
       }
       setUserData(fetched);
@@ -784,43 +820,42 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
         return;
       }
       setAuthStatus('approved');
-    } catch {
-      setAuthStatus('approved');
+    } catch (err: any) {
+      if (!mountedRef.current || reqId !== evalIdRef.current) return;
+      setAuthErrorMsg(err?.message || 'Could not reach server to verify account.');
+      setAuthStatus('error');
     }
-  };
+  }, []);
 
   useEffect(() => {
     let active = true;
 
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (!active) return;
-      if (session?.user) {
-        setSupabaseIdToken(session.access_token);
-        setUser(session.user);
-        await evaluateUserStatus();
-      } else {
-        setSupabaseIdToken(null);
-        setUser(null);
-        setAuthStatus(null);
-      }
-      if (active) setInitializing(false);
-    });
-
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (!active) return;
       if (session?.user) {
         setSupabaseIdToken(session.access_token);
-        setUser(session.user);
-        await evaluateUserStatus();
+        setUser((prev) => {
+          if (prev?.id !== session.user.id) {
+            setAuthStatus(null);
+            setUserData(null);
+          }
+          return session.user;
+        });
+        if (event !== 'TOKEN_REFRESHED') {
+          await evaluateUserStatus();
+        }
       } else {
+        evalIdRef.current += 1;
         setSupabaseIdToken(null);
         setUser(null);
         setUserData(null);
         setAuthStatus(null);
+        setAuthErrorMsg(null);
         clearDashboardCache();
         saveSavedRouters([]);
+        saveConfig(null);
       }
       if (active) setInitializing(false);
     });
@@ -829,7 +864,7 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [evaluateUserStatus]);
 
   const userPhoto = extractUserPhoto(user) || googlePhotoFallback;
   const userName = extractUserName(user);
@@ -865,7 +900,7 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
     };
   }, [user]);
 
-  if (initializing) {
+  if (initializing || (user && authStatus === null)) {
     return (
       <View style={s.centered}>
         <BrandLogo size={54} iconSize={28} />
@@ -875,6 +910,47 @@ function AppAuthGate({ children }: { children: React.ReactNode }) {
   }
 
   if (!user) return <LoginScreen />;
+  if (authStatus === 'error') {
+    return (
+      <View style={s.centered}>
+        <BrandLogo size={54} iconSize={28} />
+        <Text style={[s.loadingText, { textAlign: 'center', marginTop: 18, paddingHorizontal: 24 }]}>
+          {authErrorMsg || 'Could not verify your account. Check your connection and try again.'}
+        </Text>
+        <TouchableOpacity
+          style={{
+            marginTop: 18,
+            paddingHorizontal: 22,
+            paddingVertical: 11,
+            borderRadius: radii.md,
+            backgroundColor: colors.primary,
+          }}
+          onPress={() => {
+            setAuthStatus(null);
+            evaluateUserStatus();
+          }}
+        >
+          <Text style={[{ color: '#fff', fontSize: fontSizes.sm }, fonts.bold]}>
+            Retry
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={{ marginTop: 12, paddingHorizontal: 16, paddingVertical: 8 }}
+          onPress={async () => {
+            await GoogleSignin.signOut().catch(() => {});
+            const { error } = await supabase.auth.signOut();
+            if (error) {
+              Alert.alert('Sign Out Failed', error.message || 'Could not sign out.');
+            }
+          }}
+        >
+          <Text style={[{ color: colors.textMuted, fontSize: fontSizes.sm }, fonts.semibold]}>
+            Sign Out
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
   if (authStatus === 'pending') return <PendingScreen email={user.email ?? null} isExpired={false} />;
   if (authStatus === 'expired') {
     return (

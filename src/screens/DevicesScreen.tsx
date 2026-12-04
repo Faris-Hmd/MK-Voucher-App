@@ -53,15 +53,22 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
   const loadAll = useCallback(async (isRef = false) => {
     if (!isRef) setLoading(true);
     try {
-      const [b, c, pf] = await Promise.all([
-        fetchIpBindingsAPI().catch(() => []),
-        fetchNetworkClientsAPI().catch(() => []),
-        fetchPortForwardsAPI().catch(() => ({ portForwards: [] })),
+      const [bRes, cRes, pfRes] = await Promise.allSettled([
+        fetchIpBindingsAPI(),
+        fetchNetworkClientsAPI(),
+        fetchPortForwardsAPI(),
       ]);
-      setBindings(Array.isArray(b) ? b : []);
-      setClients(Array.isArray(c) ? c : []);
-      const pfList = Array.isArray(pf) ? pf : pf?.portForwards || [];
-      setPortForwards(Array.isArray(pfList) ? pfList : []);
+      if (bRes.status === 'fulfilled' && Array.isArray(bRes.value)) {
+        setBindings(bRes.value);
+      }
+      if (cRes.status === 'fulfilled' && Array.isArray(cRes.value)) {
+        setClients(cRes.value);
+      }
+      if (pfRes.status === 'fulfilled') {
+        const pf = pfRes.value;
+        const pfList = Array.isArray(pf) ? pf : pf?.portForwards || [];
+        if (Array.isArray(pfList)) setPortForwards(pfList);
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -165,10 +172,16 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
     const rule = portForwardMap.get(device.ip);
     try {
       setBusy(true);
-      if (rule && (rule.id || rule['.id'])) {
-        await removePortForwardAPI(rule.id || rule['.id']);
+      if (rule) {
+        const ruleId = rule.id || rule['.id'] || rule._id;
+        if (!ruleId) throw new Error('Missing port forward rule ID');
+        await removePortForwardAPI(ruleId, device.ip);
       } else {
-        const usedPorts = new Set(Array.from(portForwardMap.values()).map((r) => Number(r.dstPort)));
+        const usedPorts = new Set(
+          portForwards
+            .map((r) => Number(r.dstPort ?? r['dst-port']))
+            .filter((p) => Number.isFinite(p))
+        );
         let dstPort = 8080;
         while (usedPorts.has(dstPort)) dstPort++;
         await addPortForwardAPI({

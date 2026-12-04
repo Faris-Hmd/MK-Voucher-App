@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -61,21 +61,37 @@ export default function VouchersScreen() {
   const [busyAction, setBusyAction] = useState<'cleanup' | 'delete' | 'download' | 'share' | null>(null);
   const actionBusy = busyAction !== null;
   const [confirmAction, setConfirmAction] = useState<'cleanup' | 'delete' | null>(null);
-  const [wifiLabel, setWifiLabel] = useState('WI-FI ACCESS');
+  const [confirmTargetBatch, setConfirmTargetBatch] = useState<VoucherBatch | null>(null);
+  const [wifiLabel, setWifiLabel] = useState('');
+  const detailRequestIdRef = useRef(0);
+  const confirmTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadData = useCallback(async (isRef = false) => {
+  useEffect(() => {
+    return () => {
+      if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    };
+  }, []);
+
+  const loadData = useCallback(async (isRef = false): Promise<VoucherBatch[] | null> => {
     if (!isRef) setLoading(true);
     try {
       const cfg = await loadConfig();
       if (cfg) {
-        setWifiLabel(cfg.cardPrintLabel || cfg.hotspotWifiName || cfg.wifiName || cfg.name || 'WI-FI ACCESS');
+        setWifiLabel(cfg.cardPrintLabel || cfg.hotspotWifiName || cfg.wifiName || cfg.name || '');
       }
-      const [b, p] = await Promise.all([
-        fetchVoucherBatchesAPI().catch(() => []),
-        fetchProfilesAPI().catch(() => []),
+      const [bRes, pRes] = await Promise.allSettled([
+        fetchVoucherBatchesAPI(),
+        fetchProfilesAPI(),
       ]);
-      setBatches(Array.isArray(b) ? b : []);
-      setProfiles(Array.isArray(p) ? p : []);
+      let nextBatches: VoucherBatch[] | null = null;
+      if (bRes.status === 'fulfilled' && Array.isArray(bRes.value)) {
+        nextBatches = bRes.value;
+        setBatches(bRes.value);
+      }
+      if (pRes.status === 'fulfilled' && Array.isArray(pRes.value)) {
+        setProfiles(pRes.value);
+      }
+      return nextBatches;
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -120,6 +136,7 @@ export default function VouchersScreen() {
   }, [batches]);
 
   const openBatchDetail = async (batch: VoucherBatch) => {
+    const reqId = ++detailRequestIdRef.current;
     setActiveBatch(batch);
     setBatchDetail(null);
     setDetailTab('unused');
@@ -132,12 +149,16 @@ export default function VouchersScreen() {
         batch.printLabel,
         batch.batchId
       );
+      if (reqId !== detailRequestIdRef.current) return;
       setBatchDetail(detail);
     } catch (e: any) {
+      if (reqId !== detailRequestIdRef.current) return;
       Alert.alert('Error', e?.message || 'Failed to load batch details');
       setActiveBatch(null);
     } finally {
-      setDetailLoading(false);
+      if (reqId === detailRequestIdRef.current) {
+        setDetailLoading(false);
+      }
     }
   };
 
@@ -155,19 +176,30 @@ export default function VouchersScreen() {
     if (res?.jobId) {
       let done = false;
       let attempts = 0;
+      let consecutiveErrors = 0;
       while (!done && attempts < 90) {
         await new Promise((r) => setTimeout(r, 450));
         attempts++;
+        let job: any;
         try {
-          const job = await fetchVoucherJobStatusAPI(res.jobId);
-          if (typeof job.progress === 'number') onProgress(job.progress);
-          if (job.status === 'completed') done = true;
-          else if (job.status === 'failed') throw new Error(job.error || 'Generation failed');
+          job = await fetchVoucherJobStatusAPI(res.jobId);
+          consecutiveErrors = 0;
         } catch (err: any) {
-          if (err?.message && err.message !== 'Generation failed' && attempts <= 5) continue;
-          if (err?.message === 'Generation failed') throw err;
-          if (attempts > 5) done = true;
+          consecutiveErrors++;
+          if (consecutiveErrors > 5) {
+            throw new Error(err?.message || 'Lost connection while checking voucher generation progress.');
+          }
+          continue;
         }
+        if (typeof job.progress === 'number') onProgress(job.progress);
+        if (job.status === 'completed') {
+          done = true;
+        } else if (job.status === 'failed') {
+          throw new Error(job.error || 'Generation failed');
+        }
+      }
+      if (!done) {
+        throw new Error('Voucher generation timed out. Pull to refresh to check if the batch completed.');
       }
     }
 
@@ -253,9 +285,6 @@ export default function VouchersScreen() {
         <html>
           <head>
             <meta charset="utf-8" />
-            <link rel="preconnect" href="https://fonts.googleapis.com" />
-            <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-            <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800&display=swap" rel="stylesheet" />
             <style>
               @page { size: A4 portrait; margin: 0; }
               * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -349,7 +378,12 @@ export default function VouchersScreen() {
 
       // Clean human-readable filename: "<WiFi> - <Profile> (<Count>).pdf"
       const sanitize = (str: string, fallback: string) =>
-        str.replace(/[|/\\:*?"<>]+/g, ' ').replace(/\s+/g, ' ').trim() || fallback;
+        String(str || '')
+          .replace(/[|/\\:*?"<>#%]+/g, ' ')
+          .replace(/[\x00-\x1F\x7F]+/g, '')
+          .replace(/^\.+|\.+$/g, '')
+          .replace(/\s+/g, ' ')
+          .trim() || fallback;
       const safeWifi = sanitize(rawNetworkName, 'WiFi');
       const safeProfile = sanitize(rawProfileName, 'Profile');
       const baseName = `${safeWifi} - ${safeProfile} (${codes.length})`;
@@ -363,7 +397,7 @@ export default function VouchersScreen() {
         if (!dirInfo.exists) {
           await FileSystem.makeDirectoryAsync(vouchersDir, { intermediates: true });
         }
-        finalUri = vouchersDir + fileName;
+        finalUri = vouchersDir + encodeURIComponent(fileName);
         const existing = await FileSystem.getInfoAsync(finalUri);
         if (existing.exists) {
           await FileSystem.deleteAsync(finalUri, { idempotent: true });
@@ -403,27 +437,47 @@ export default function VouchersScreen() {
     }
   };
 
-  const handleCleanupExpired = () => {
+  const openConfirmAfterDrawerClose = (action: 'cleanup' | 'delete') => {
     if (!activeBatch) return;
-    setConfirmAction('cleanup');
+    const target = activeBatch;
+    setConfirmTargetBatch(target);
+    detailRequestIdRef.current += 1;
+    setActiveBatch(null);
+    if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
+    confirmTimerRef.current = setTimeout(() => {
+      setConfirmAction(action);
+    }, 240);
+  };
+
+  const handleCleanupExpired = () => {
+    openConfirmAfterDrawerClose('cleanup');
   };
 
   const executeCleanupExpired = async () => {
-    if (!activeBatch) return;
+    const target = confirmTargetBatch || activeBatch;
+    if (!target) return;
     try {
       setBusyAction('cleanup');
       await cleanupExpiredBatchVouchersAPI({
-        profile: activeBatch.profile,
-        comment: activeBatch.comment,
-        printLabel: activeBatch.printLabel,
-        batchId: activeBatch.batchId,
+        profile: target.profile,
+        comment: target.comment,
+        printLabel: target.printLabel,
+        batchId: target.batchId,
       });
       setConfirmAction(null);
-      setDetailLoading(true);
-      await loadData(true);
-      await openBatchDetail(activeBatch);
+      setConfirmTargetBatch(null);
+      const updatedBatches = await loadData(true);
+      const stillExists = updatedBatches?.find(
+        (b) =>
+          (target.batchId && b.batchId === target.batchId) ||
+          (b.profile === target.profile && b.comment === target.comment)
+      );
+      if (stillExists) {
+        await openBatchDetail(stillExists);
+      }
     } catch (e: any) {
       setConfirmAction(null);
+      setConfirmTargetBatch(null);
       Alert.alert('Error', e?.message || 'Cleanup failed');
     } finally {
       setBusyAction(null);
@@ -431,25 +485,28 @@ export default function VouchersScreen() {
   };
 
   const handleDeleteBatch = () => {
-    if (!activeBatch) return;
-    setConfirmAction('delete');
+    openConfirmAfterDrawerClose('delete');
   };
 
   const executeDeleteBatch = async () => {
-    if (!activeBatch) return;
+    const target = confirmTargetBatch || activeBatch;
+    if (!target) return;
     try {
       setBusyAction('delete');
       let ids: string[] = [];
+      let codesFetchFailed = false;
       try {
         const res = await getVoucherCodesAPI(
-          activeBatch.profile,
-          activeBatch.comment,
-          activeBatch.printLabel,
+          target.profile,
+          target.comment,
+          target.printLabel,
           'all',
-          activeBatch.batchId
+          target.batchId
         );
         ids = res?.codes || [];
-      } catch { }
+      } catch {
+        codesFetchFailed = true;
+      }
 
       if (ids.length === 0 && batchDetail) {
         ids = [
@@ -461,14 +518,20 @@ export default function VouchersScreen() {
           .filter(Boolean) as string[];
       }
 
+      if (ids.length === 0 && codesFetchFailed) {
+        throw new Error('Could not load voucher codes to delete this batch. Please try again.');
+      }
+
       if (ids.length > 0) {
         await deleteVouchersAPI(ids, true);
       }
       setConfirmAction(null);
+      setConfirmTargetBatch(null);
       setActiveBatch(null);
       await loadData(true);
     } catch (e: any) {
       setConfirmAction(null);
+      setConfirmTargetBatch(null);
       Alert.alert('Delete Failed', e?.message || 'Failed to delete batch');
     } finally {
       setBusyAction(null);
@@ -745,7 +808,10 @@ export default function VouchersScreen() {
       {/* Batch Detail Drawer */}
       <BottomDrawer
         visible={Boolean(activeBatch)}
-        onClose={() => setActiveBatch(null)}
+        onClose={() => {
+          detailRequestIdRef.current += 1;
+          setActiveBatch(null);
+        }}
         dismissDisabled={actionBusy}
         title={activeBatch?.profile || 'Voucher Batch'}
         subtitle={(activeBatch?.cleanComment || activeBatch?.comment || '').trim() || undefined}
@@ -1119,25 +1185,31 @@ export default function VouchersScreen() {
 
       <ConfirmModal
         visible={confirmAction === 'cleanup'}
-        onClose={() => setConfirmAction(null)}
+        onClose={() => {
+          setConfirmAction(null);
+          setConfirmTargetBatch(null);
+        }}
         onConfirm={executeCleanupExpired}
         busy={actionBusy}
         variant="warning"
         icon="sparkles-outline"
         title="Clean Up Expired"
-        message={`Remove all expired vouchers in "${activeBatch?.profile || ''}" batch from the router?`}
+        message={`Remove all expired vouchers in "${(confirmTargetBatch || activeBatch)?.profile || ''}" batch from the router?`}
         confirmLabel="Clean Up"
       />
 
       <ConfirmModal
         visible={confirmAction === 'delete'}
-        onClose={() => setConfirmAction(null)}
+        onClose={() => {
+          setConfirmAction(null);
+          setConfirmTargetBatch(null);
+        }}
         onConfirm={executeDeleteBatch}
         busy={actionBusy}
         variant="danger"
         icon="trash-outline"
         title="Delete Batch"
-        message={`Delete all vouchers in "${activeBatch?.profile || ''}" batch? This action cannot be undone.`}
+        message={`Delete all vouchers in "${(confirmTargetBatch || activeBatch)?.profile || ''}" batch? This action cannot be undone.`}
         confirmLabel="Delete Batch"
       />
     </ScrollView>

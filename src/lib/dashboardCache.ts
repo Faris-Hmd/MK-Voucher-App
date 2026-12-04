@@ -12,8 +12,13 @@ interface PersistedMap<T> {
   data: Record<string, T>;
 }
 
+interface PersistedRouterEntry {
+  updatedAt: number;
+  status: RouterStatusResponse;
+}
+
 let memoryFleetStatuses: Record<string, any> | null = null;
-let memoryRouterStatuses: Record<string, RouterStatusResponse> = {};
+let memoryRouterStatuses: Record<string, PersistedRouterEntry> = {};
 
 export function getMemoryFleetStatuses(): Record<string, any> | null {
   return memoryFleetStatuses;
@@ -47,8 +52,9 @@ export async function saveCachedFleetStatuses(map: Record<string, any>): Promise
 
 export function getCachedRouterStatus(routerId?: string): RouterStatusResponse | null {
   if (!routerId) return null;
-  if (memoryRouterStatuses[routerId]) {
-    return memoryRouterStatuses[routerId];
+  const entry = memoryRouterStatuses[routerId];
+  if (entry && Date.now() - entry.updatedAt <= MAX_PERSISTED_AGE_MS) {
+    return entry.status;
   }
   const fleetEntry = memoryFleetStatuses?.[routerId];
   if (fleetEntry) {
@@ -84,11 +90,35 @@ export async function loadCachedRouterStatus(
   try {
     const raw = await AsyncStorage.getItem(ROUTER_STATUSES_KEY);
     if (!raw) return null;
-    const parsed: PersistedMap<RouterStatusResponse> = JSON.parse(raw);
-    if (!parsed?.data || typeof parsed.data !== 'object') return null;
-    if (Date.now() - (parsed.updatedAt || 0) > MAX_PERSISTED_AGE_MS) return null;
-    memoryRouterStatuses = { ...parsed.data, ...memoryRouterStatuses };
-    return memoryRouterStatuses[routerId] ?? null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const now = Date.now();
+    // Support both new per-router format ({ entries: { [id]: { updatedAt, status } } })
+    // and legacy shared-timestamp format ({ updatedAt, data: { [id]: status } }).
+    if (parsed.entries && typeof parsed.entries === 'object') {
+      const validEntries: Record<string, PersistedRouterEntry> = {};
+      for (const [id, entry] of Object.entries<any>(parsed.entries)) {
+        if (entry?.status && typeof entry.updatedAt === 'number' && now - entry.updatedAt <= MAX_PERSISTED_AGE_MS) {
+          validEntries[id] = { updatedAt: entry.updatedAt, status: entry.status };
+        }
+      }
+      memoryRouterStatuses = { ...validEntries, ...memoryRouterStatuses };
+      return memoryRouterStatuses[routerId]?.status ?? null;
+    }
+
+    if (parsed.data && typeof parsed.data === 'object') {
+      const updatedAt = typeof parsed.updatedAt === 'number' ? parsed.updatedAt : 0;
+      if (now - updatedAt > MAX_PERSISTED_AGE_MS) return null;
+      const migrated: Record<string, PersistedRouterEntry> = {};
+      for (const [id, status] of Object.entries<any>(parsed.data)) {
+        if (status) migrated[id] = { updatedAt, status };
+      }
+      memoryRouterStatuses = { ...migrated, ...memoryRouterStatuses };
+      return memoryRouterStatuses[routerId]?.status ?? null;
+    }
+
+    return null;
   } catch {
     return null;
   }
@@ -99,7 +129,8 @@ export async function saveCachedRouterStatus(
   status: RouterStatusResponse
 ): Promise<void> {
   if (!routerId) return;
-  memoryRouterStatuses[routerId] = status;
+  const now = Date.now();
+  memoryRouterStatuses[routerId] = { updatedAt: now, status };
 
   if (memoryFleetStatuses && memoryFleetStatuses[routerId]) {
     memoryFleetStatuses = {
@@ -121,11 +152,14 @@ export async function saveCachedRouterStatus(
   }
 
   try {
-    const payload: PersistedMap<RouterStatusResponse> = {
-      updatedAt: Date.now(),
-      data: memoryRouterStatuses,
-    };
-    await AsyncStorage.setItem(ROUTER_STATUSES_KEY, JSON.stringify(payload));
+    const pruned: Record<string, PersistedRouterEntry> = {};
+    for (const [id, entry] of Object.entries(memoryRouterStatuses)) {
+      if (now - entry.updatedAt <= MAX_PERSISTED_AGE_MS) {
+        pruned[id] = entry;
+      }
+    }
+    memoryRouterStatuses = pruned;
+    await AsyncStorage.setItem(ROUTER_STATUSES_KEY, JSON.stringify({ entries: pruned }));
   } catch {}
 }
 

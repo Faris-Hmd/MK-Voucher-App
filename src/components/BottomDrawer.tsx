@@ -72,14 +72,19 @@ export default function BottomDrawer({
   sheetHeightRef.current = sheetHeight;
 
   useEffect(() => {
-    if (visible) {
+    if (visible && !rendered) {
       setRendered(true);
+    }
+  }, [visible, rendered]);
+
+  useEffect(() => {
+    if (visible && rendered) {
       backdropOpacity.stopAnimation();
       translateY.stopAnimation();
       backdropOpacity.setValue(0);
       translateY.setValue(sheetHeightRef.current);
 
-      Animated.parallel([
+      const anim = Animated.parallel([
         Animated.timing(backdropOpacity, {
           toValue: 1,
           duration: 240,
@@ -92,13 +97,15 @@ export default function BottomDrawer({
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
-      ]).start();
-    } else if (rendered) {
+      ]);
+      anim.start();
+      return () => anim.stop();
+    } else if (!visible && rendered) {
       Keyboard.dismiss();
       backdropOpacity.stopAnimation();
       translateY.stopAnimation();
 
-      Animated.parallel([
+      const anim = Animated.parallel([
         Animated.timing(backdropOpacity, {
           toValue: 0,
           duration: 200,
@@ -111,11 +118,13 @@ export default function BottomDrawer({
           easing: Easing.in(Easing.cubic),
           useNativeDriver: true,
         }),
-      ]).start(({ finished }) => {
+      ]);
+      anim.start(({ finished }) => {
         if (finished) {
           setRendered(false);
         }
       });
+      return () => anim.stop();
     }
   }, [visible, rendered, backdropOpacity, translateY]);
 
@@ -149,7 +158,7 @@ export default function BottomDrawer({
         {/* Sheet container */}
         <KeyboardAvoidingView
           style={s.sheetContainer}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior="padding"
           pointerEvents="box-none"
         >
           <Animated.View
