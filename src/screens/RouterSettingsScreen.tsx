@@ -18,6 +18,7 @@ import PageHeaderCard from '../components/PageHeaderCard';
 import BottomDrawer from '../components/BottomDrawer';
 import { loadConfig, saveConfig, RouterConfig } from '../store';
 import {
+  fetchRouterProfilesAPI,
   fetchRouterStatusAPI,
   updateRouterProfileAPI,
   provisionWifiSSIDAPI,
@@ -61,7 +62,6 @@ export default function RouterSettingsScreen({
 
   // Loading flags
   const [savingInfo, setSavingInfo] = useState(false);
-  const [savingWifi, setSavingWifi] = useState(false);
   const [savingBrand, setSavingBrand] = useState(false);
   const [provServer, setProvServer] = useState(false);
   const [provFiles, setProvFiles] = useState(false);
@@ -89,14 +89,31 @@ export default function RouterSettingsScreen({
         setHotspotName(cfg.hotspotWifiName || '');
         setCardLabel(cfg.cardPrintLabel || '');
       }
-      const st = await fetchRouterStatusAPI().catch(() => null);
-      if (st) {
+      const [st, profiles] = await Promise.all([
+        fetchRouterStatusAPI().catch(() => null),
+        cfg?.id ? fetchRouterProfilesAPI().catch(() => []) : Promise.resolve([]),
+      ]);
+      const fresh = cfg?.id ? profiles.find((p) => p.id === cfg.id) : null;
+      const merged = cfg && fresh ? { ...cfg, ...fresh } : cfg;
+      if (merged && fresh) {
+        await saveConfig(merged);
+        if (mountedRef.current) {
+          setRouter(merged);
+          setName(merged.name || '');
+          setModel(merged.model || 'hap-ax3');
+          setTimezone(merged.timezone || 'Africa/Khartoum');
+          setWifiSsid(merged.wifiName || '');
+          setHotspotName(merged.hotspotWifiName || '');
+          setCardLabel(merged.cardPrintLabel || '');
+        }
+      }
+      if (st && mountedRef.current) {
         setStatus(st);
-        if (st.timezone && !cfg?.timezone) setTimezone(st.timezone);
-        if (st.wifiName && !cfg?.wifiName) setWifiSsid(st.wifiName);
+        if (st.timezone && !merged?.timezone) setTimezone(st.timezone);
+        if (st.wifiName && !merged?.wifiName) setWifiSsid(st.wifiName);
       }
     } finally {
-      setRefreshing(false);
+      if (mountedRef.current) setRefreshing(false);
     }
   }, []);
 
@@ -125,44 +142,38 @@ export default function RouterSettingsScreen({
     }
   };
 
-  const handleSaveWifi = async () => {
-    if (!router?.id || !wifiSsid.trim()) {
-      Alert.alert('Validation', 'Enter a Wi-Fi SSID.');
-      return;
-    }
-    try {
-      setSavingWifi(true);
-      const trimmedSsid = wifiSsid.trim();
-      await provisionWifiSSIDAPI(router.id, trimmedSsid);
-      await updateRouterProfileAPI(router.id, { wifiName: trimmedSsid });
-      const updatedRouter = { ...router, wifiName: trimmedSsid };
-      await saveConfig(updatedRouter);
-      if (mountedRef.current) setRouter(updatedRouter);
-      Alert.alert('Updated', 'Wi-Fi SSID provisioned on router.');
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to update Wi-Fi SSID.');
-    } finally {
-      if (mountedRef.current) setSavingWifi(false);
-    }
-  };
-
-  const handleSaveBranding = async () => {
+  const handleSaveWifiAndBranding = async () => {
     if (!router?.id) return;
+    const trimmedSsid = wifiSsid.trim();
+    const trimmedHotspot = hotspotName.trim();
+    const trimmedCardLabel = cardLabel.trim();
+    const prevSsid = (router.wifiName || '').trim();
+    const ssidChanged = Boolean(trimmedSsid) && trimmedSsid !== prevSsid;
+
     try {
       setSavingBrand(true);
+      if (ssidChanged) {
+        await provisionWifiSSIDAPI(router.id, trimmedSsid);
+      }
       const updates = {
-        useCustomHotspotName: Boolean(hotspotName.trim()),
-        hotspotWifiName: hotspotName.trim(),
-        useCustomPrintLabel: Boolean(cardLabel.trim()),
-        cardPrintLabel: cardLabel.trim(),
+        ...(trimmedSsid ? { wifiName: trimmedSsid } : {}),
+        useCustomHotspotName: Boolean(trimmedHotspot),
+        hotspotWifiName: trimmedHotspot,
+        useCustomPrintLabel: Boolean(trimmedCardLabel),
+        cardPrintLabel: trimmedCardLabel,
       };
       await updateRouterProfileAPI(router.id, updates);
       const updatedRouter = { ...router, ...updates };
       await saveConfig(updatedRouter);
       if (mountedRef.current) setRouter(updatedRouter);
-      Alert.alert('Saved', 'Branding settings updated.');
+      Alert.alert(
+        'Saved',
+        ssidChanged
+          ? 'Wi-Fi SSID provisioned and branding settings saved.'
+          : 'Wi-Fi & branding settings saved.'
+      );
     } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to save branding.');
+      Alert.alert('Error', e?.message || 'Failed to save Wi-Fi & branding settings.');
     } finally {
       if (mountedRef.current) setSavingBrand(false);
     }
@@ -344,33 +355,50 @@ export default function RouterSettingsScreen({
         </TouchableOpacity>
       </View>
 
-      {/* Wi-Fi SSID */}
+      {/* Wi-Fi SSID, Portal Template Brand & Print Label */}
       <View style={styles.card}>
-        <Text style={s.sectionTitle}>Wi-Fi SSID</Text>
-        <Text style={styles.label}>Broadcast Network Name</Text>
-        <TextInput value={wifiSsid} onChangeText={setWifiSsid} style={styles.input} placeholder="e.g. Cafe-WiFi" placeholderTextColor={colors.textMuted} />
-        <TouchableOpacity
-          disabled={savingWifi}
-          onPress={handleSaveWifi}
-          style={[styles.button, savingWifi && styles.buttonDisabled]}
-        >
-          {savingWifi ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>Update Wi-Fi SSID</Text>}
-        </TouchableOpacity>
-      </View>
+        <Text style={s.sectionTitle}>Wi-Fi & Branding</Text>
 
-      {/* Branding */}
-      <View style={styles.card}>
-        <Text style={s.sectionTitle}>Portal & Card Branding</Text>
-        <Text style={styles.label}>Hotspot Login Portal Title</Text>
-        <TextInput value={hotspotName} onChangeText={setHotspotName} style={styles.input} placeholder="Optional custom title" placeholderTextColor={colors.textMuted} />
+        <Text style={styles.label}>Wi-Fi SSID</Text>
+        <Text style={s.fieldHint}>Broadcast wireless network name on the router</Text>
+        <TextInput
+          value={wifiSsid}
+          onChangeText={setWifiSsid}
+          style={styles.input}
+          placeholder="e.g. Cafe-WiFi"
+          placeholderTextColor={colors.textMuted}
+        />
+
+        <Text style={styles.label}>Portal Template Brand</Text>
+        <Text style={s.fieldHint}>Brand title shown on the hotspot login page template</Text>
+        <TextInput
+          value={hotspotName}
+          onChangeText={setHotspotName}
+          style={styles.input}
+          placeholder="e.g. Cafe Guest Portal"
+          placeholderTextColor={colors.textMuted}
+        />
+
         <Text style={styles.label}>Printed Voucher Card Label</Text>
-        <TextInput value={cardLabel} onChangeText={setCardLabel} style={styles.input} placeholder="Optional print header" placeholderTextColor={colors.textMuted} />
+        <Text style={s.fieldHint}>Header label printed on voucher cards & exported PDFs</Text>
+        <TextInput
+          value={cardLabel}
+          onChangeText={setCardLabel}
+          style={styles.input}
+          placeholder="e.g. Cafe High-Speed Wi-Fi"
+          placeholderTextColor={colors.textMuted}
+        />
+
         <TouchableOpacity
           disabled={savingBrand}
-          onPress={handleSaveBranding}
+          onPress={handleSaveWifiAndBranding}
           style={[styles.button, savingBrand && styles.buttonDisabled]}
         >
-          {savingBrand ? <ActivityIndicator color={colors.white} /> : <Text style={styles.buttonText}>Save Branding</Text>}
+          {savingBrand ? (
+            <ActivityIndicator color={colors.white} />
+          ) : (
+            <Text style={styles.buttonText}>Save Wi-Fi & Branding</Text>
+          )}
         </TouchableOpacity>
       </View>
 
@@ -494,6 +522,13 @@ const makeStyles = (c: ColorPalette) =>
       ...fonts.extrabold,
     },
     sectionTitleNoMargin: { marginBottom: 0 },
+    fieldHint: {
+      fontSize: fontSizes['3xs'],
+      color: c.textMuted,
+      marginTop: -2,
+      marginBottom: spacing.xs,
+      ...fonts.medium,
+    },
     toolsCard: { gap: 10 },
     dangerCard: { borderColor: c.dangerBorderSubtle },
     dangerTitle: { color: c.dangerText },

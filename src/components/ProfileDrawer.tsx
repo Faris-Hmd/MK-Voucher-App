@@ -253,6 +253,9 @@ export default function ProfileDrawer({
     ? 'Unlimited'
     : `${customVal || (limitMB ? (limitMB >= 1024 ? limitMB / 1024 : limitMB) : '')} ${customUnit}`;
 
+  const cardsCount = Number(editingProfile?.vouchersCount ?? 0);
+  const hasCards = Boolean(editingProfile) && cardsCount > 0;
+
   return (
     <BottomDrawer
       visible={visible}
@@ -265,14 +268,24 @@ export default function ProfileDrawer({
         <View style={s.footerRow}>
           {editingProfile && onDeleteRequest ? (
             <TouchableOpacity
-              activeOpacity={0.8}
+              activeOpacity={hasCards ? 1 : 0.8}
               disabled={isSubmitting}
               onPress={() => {
+                if (hasCards) {
+                  setErrorMsg(
+                    `Cannot delete "${editingProfile.name}" because it has ${cardsCount} ${cardsCount === 1 ? 'card' : 'cards'}. Delete its vouchers first.`
+                  );
+                  return;
+                }
                 const target = editingProfile;
                 onClose();
                 setTimeout(() => onDeleteRequest(target), 250);
               }}
-              style={[styles.buttonDanger, s.deleteBtn, isSubmitting && styles.buttonDisabled]}
+              style={[
+                styles.buttonDanger,
+                s.deleteBtn,
+                (isSubmitting || hasCards) && styles.buttonDisabled,
+              ]}
             >
               <Ionicons name="trash-outline" size={17} color={colors.white} />
             </TouchableOpacity>

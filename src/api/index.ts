@@ -777,6 +777,37 @@ export const removeIpBindingAPI = async (id: string, explicitId?: string) => {
   });
 };
 
+export const fetchTetherBypassAPI = async (explicitId?: string): Promise<any[]> => {
+  const routerId = await getActiveRouterId(explicitId);
+  const res = await callServerAPI(`/api/routers/${routerId}/tether-bypass`);
+  return Array.isArray(res) ? res : [];
+};
+
+export const addTetherBypassAPI = async (
+  macAddress: string,
+  ipAddress: string,
+  comment: string,
+  explicitId?: string
+) => {
+  const routerId = await getActiveRouterId(explicitId);
+  return await callServerAPI(`/api/routers/${routerId}/tether-bypass/add`, {
+    method: 'POST',
+    body: { macAddress, ipAddress, comment },
+  });
+};
+
+export const removeTetherBypassAPI = async (
+  id?: string,
+  ipAddress?: string,
+  explicitId?: string
+) => {
+  const routerId = await getActiveRouterId(explicitId);
+  return await callServerAPI(`/api/routers/${routerId}/tether-bypass/remove`, {
+    method: 'POST',
+    body: { id, ipAddress },
+  });
+};
+
 export const fetchPortForwardsAPI = async (explicitId?: string) => {
   const routerId = await getActiveRouterId(explicitId);
   return await callServerAPI(`/api/routers/${routerId}/port-forwards`);

@@ -89,6 +89,14 @@ export default function VoucherProfilesScreen() {
   };
 
   const handleDelete = (p: ProfileItem) => {
+    const cardsCount = Number(p.vouchersCount ?? 0);
+    if (cardsCount > 0) {
+      Alert.alert(
+        'Cannot Delete Profile',
+        `Profile "${p.name}" still has ${cardsCount} ${cardsCount === 1 ? 'card' : 'cards'}. Remove its vouchers first before deleting.`
+      );
+      return;
+    }
     setPendingDelete(p);
   };
 
@@ -161,6 +169,7 @@ export default function VoucherProfilesScreen() {
             const displayPrice = p.formattedPrice || (p.price != null && p.price !== '' ? `$${p.price}` : null);
             const displayValidity = p.validityBadge || (p.validity ? p.validity.toUpperCase() : '∞');
             const displayData = p.dataBadge || (p.isUnlimited || !p.limitMB ? 'Unlimited' : `${p.limitMB} MB`);
+            const cardsCount = Number(p.vouchersCount ?? 0);
 
             return (
               <TouchableOpacity
@@ -169,33 +178,59 @@ export default function VoucherProfilesScreen() {
                 onPress={() => openEdit(p)}
                 style={s.profileCard}
               >
-                <View style={s.profileIcon}>
-                  <Ionicons name="layers-outline" size={14} color={colors.foreground} />
-                </View>
-
-                <Text style={s.profileName} numberOfLines={1}>
-                  {p.name}
-                </Text>
-
-                <View style={s.metaRow}>
-                  {displayPrice ? (
-                    <View style={s.badgeChip}>
-                      <Text style={[s.metaItem, s.metaItemSuccess]}>{displayPrice}</Text>
+                {/* Upper Row: Icon + Profile Name + Plan Badges */}
+                <View style={s.profileTopRow}>
+                  <View style={s.profileIdentity}>
+                    <View style={s.profileIcon}>
+                      <Ionicons name="layers-outline" size={14} color={colors.foreground} />
                     </View>
-                  ) : null}
-                  <View style={s.badgeChip}>
-                    <Text style={[s.metaItem, s.metaItemPrimary]}>{displayValidity}</Text>
-                  </View>
-                  <View style={s.badgeChip}>
-                    <Text style={[s.metaItem, s.metaItemPrimary]} numberOfLines={1}>
-                      {displayData}
+                    <Text style={s.profileName} numberOfLines={1}>
+                      {p.name}
                     </Text>
                   </View>
+
+                  <View style={s.metaRow}>
+                    {displayPrice ? (
+                      <View style={s.badgeChip}>
+                        <Text style={[s.metaItem, s.metaItemSuccess]}>{displayPrice}</Text>
+                      </View>
+                    ) : null}
+                    <View style={s.badgeChip}>
+                      <Text style={[s.metaItem, s.metaItemPrimary]}>{displayValidity}</Text>
+                    </View>
+                    <View style={s.badgeChip}>
+                      <Text style={[s.metaItem, s.metaItemPrimary]} numberOfLines={1}>
+                        {displayData}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
 
-                <TouchableOpacity onPress={() => openEdit(p)} style={s.editBtn}>
-                  <Ionicons name="pencil" size={12} color={colors.foreground} />
-                </TouchableOpacity>
+                <View style={s.profileRowDivider} />
+
+                {/* Bottom Row: Remaining Cards Badge + Edit Button */}
+                <View style={s.profileBottomRow}>
+                  <View style={[s.badgeChip, s.cardsBadge, cardsCount > 0 && s.cardsBadgeActive]}>
+                    <Ionicons
+                      name="ticket-outline"
+                      size={10}
+                      color={cardsCount > 0 ? colors.warningText : colors.textMuted}
+                    />
+                    <Text
+                      style={[
+                        s.metaItem,
+                        cardsCount > 0 ? s.metaItemWarning : s.metaItemMuted,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {cardsCount} {cardsCount === 1 ? 'card' : 'cards'}
+                    </Text>
+                  </View>
+
+                  <TouchableOpacity onPress={() => openEdit(p)} style={s.editBtn}>
+                    <Ionicons name="pencil" size={12} color={colors.foreground} />
+                  </TouchableOpacity>
+                </View>
               </TouchableOpacity>
             );
           })}
@@ -262,15 +297,36 @@ const makeStyles = (c: ColorPalette) =>
     },
     list: { gap: spacing.sm },
     profileCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
+      gap: 7,
       paddingHorizontal: 10,
-      paddingVertical: spacing.sm,
+      paddingVertical: 9,
       borderRadius: radii.lg,
       borderWidth: 1,
       borderColor: c.glassBorder,
       backgroundColor: c.cardBg,
+    },
+    profileTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
+    },
+    profileIdentity: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      flex: 1,
+      minWidth: 0,
+    },
+    profileRowDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: c.glassBorder,
+    },
+    profileBottomRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: spacing.sm,
     },
     profileIcon: {
       width: 28,
@@ -281,14 +337,21 @@ const makeStyles = (c: ColorPalette) =>
       backgroundColor: c.secondary,
       alignItems: 'center',
       justifyContent: 'center',
+      flexShrink: 0,
     },
     profileName: {
+      flex: 1,
       fontSize: fontSizes.sm,
       color: c.foreground,
-      width: 82,
       ...fonts.bold,
     },
-    metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flex: 1, flexWrap: 'wrap' },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      gap: spacing.xs,
+      flexShrink: 0,
+    },
     badgeChip: {
       paddingHorizontal: 6,
       paddingVertical: spacing.xxs,
@@ -303,6 +366,17 @@ const makeStyles = (c: ColorPalette) =>
     },
     metaItemSuccess: { color: c.successText },
     metaItemPrimary: { color: c.primaryText },
+    metaItemWarning: { color: c.warningText },
+    metaItemMuted: { color: c.textMuted },
+    cardsBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+    },
+    cardsBadgeActive: {
+      backgroundColor: c.warningBgSubtle,
+      borderColor: c.warningBorderSubtle,
+    },
     editBtn: {
       width: 28,
       height: 28,

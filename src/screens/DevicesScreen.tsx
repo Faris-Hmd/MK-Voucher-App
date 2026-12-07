@@ -20,20 +20,25 @@ import {
   fetchIpBindingsAPI,
   fetchNetworkClientsAPI,
   fetchPortForwardsAPI,
+  fetchTetherBypassAPI,
   addIpBindingAPI,
   removeIpBindingAPI,
   addPortForwardAPI,
   removePortForwardAPI,
+  addTetherBypassAPI,
+  removeTetherBypassAPI,
 } from '../api';
 
 interface DeviceItem {
   id?: string;
   bindingId?: string;
+  tetherId?: string;
   mac: string;
   ip: string;
   name: string;
   comment?: string;
   isBypassed: boolean;
+  isTetherAllowed: boolean;
   isOnline: boolean;
 }
 
@@ -45,6 +50,7 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
   const [bindings, setBindings] = useState<any[]>([]);
   const [clients, setClients] = useState<any[]>([]);
   const [portForwards, setPortForwards] = useState<any[]>([]);
+  const [tetherList, setTetherList] = useState<any[]>([]);
   const [filter, setFilter] = useState<'all' | 'bypassed'>('all');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<DeviceItem | null>(null);
@@ -53,10 +59,11 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
   const loadAll = useCallback(async (isRef = false) => {
     if (!isRef) setLoading(true);
     try {
-      const [bRes, cRes, pfRes] = await Promise.allSettled([
+      const [bRes, cRes, pfRes, tRes] = await Promise.allSettled([
         fetchIpBindingsAPI(),
         fetchNetworkClientsAPI(),
         fetchPortForwardsAPI(),
+        fetchTetherBypassAPI(),
       ]);
       if (bRes.status === 'fulfilled' && Array.isArray(bRes.value)) {
         setBindings(bRes.value);
@@ -68,6 +75,9 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
         const pf = pfRes.value;
         const pfList = Array.isArray(pf) ? pf : pf?.portForwards || [];
         if (Array.isArray(pfList)) setPortForwards(pfList);
+      }
+      if (tRes.status === 'fulfilled' && Array.isArray(tRes.value)) {
+        setTetherList(tRes.value);
       }
     } finally {
       setLoading(false);
@@ -88,6 +98,15 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
     return map;
   }, [portForwards]);
 
+  const tetherMap = useMemo(() => {
+    const map = new Map<string, any>();
+    tetherList.forEach((entry) => {
+      const addr = String(entry.address || '').trim();
+      if (addr && !entry.disabled) map.set(addr, entry);
+    });
+    return map;
+  }, [tetherList]);
+
   const devices = useMemo<DeviceItem[]>(() => {
     const macMap = new Map<string, DeviceItem>();
 
@@ -95,14 +114,18 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
       const mac = String(b.macAddress || b['mac-address'] || b.mac || '').toLowerCase();
       if (!mac) return;
       const id = b.id || b['.id'] || b._id;
+      const ip = b.address || b.ip || '';
+      const tetherEntry = ip ? tetherMap.get(ip) : undefined;
       macMap.set(mac, {
         id,
         bindingId: id,
+        tetherId: tetherEntry?.id || tetherEntry?.['.id'],
         mac,
-        ip: b.address || b.ip || '',
+        ip,
         name: b.comment || '',
         comment: b.comment || '',
         isBypassed: b.isBypassed ?? b.type === 'bypassed',
+        isTetherAllowed: Boolean(tetherEntry),
         isOnline: false,
       });
     });
@@ -115,21 +138,32 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
         existing.isOnline = c.isOnline ?? true;
         if (!existing.ip && (c.ip || c.ipAddress)) existing.ip = c.ip || c.ipAddress;
         if (!existing.name && (c.dhcpHostName || c.name)) existing.name = c.dhcpHostName || c.name;
+        if (existing.ip && !existing.isTetherAllowed) {
+          const tetherEntry = tetherMap.get(existing.ip);
+          if (tetherEntry) {
+            existing.isTetherAllowed = true;
+            existing.tetherId = tetherEntry.id || tetherEntry['.id'];
+          }
+        }
       } else {
+        const ip = c.ip || c.ipAddress || '';
+        const tetherEntry = ip ? tetherMap.get(ip) : undefined;
         macMap.set(mac, {
           id: c.id,
+          tetherId: tetherEntry?.id || tetherEntry?.['.id'],
           mac,
-          ip: c.ip || c.ipAddress || '',
+          ip,
           name: c.dhcpHostName || c.name || '',
           comment: c.comment || '',
           isBypassed: false,
+          isTetherAllowed: Boolean(tetherEntry),
           isOnline: c.isOnline ?? true,
         });
       }
     });
 
     return Array.from(macMap.values());
-  }, [bindings, clients]);
+  }, [bindings, clients, tetherMap]);
 
   const filtered = useMemo(() => {
     let list = filter === 'bypassed' ? devices.filter((d) => d.isBypassed) : devices;
@@ -162,6 +196,23 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
       setSelected(null);
     } catch (e: any) {
       Alert.alert('Error', e?.message || 'Failed to update IP binding');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleToggleTether = async (device: DeviceItem) => {
+    try {
+      setBusy(true);
+      if (device.isTetherAllowed) {
+        await removeTetherBypassAPI(device.tetherId, device.ip || undefined);
+      } else {
+        await addTetherBypassAPI(device.mac, device.ip || '', device.name || device.ip || 'Tether Allowed');
+      }
+      await loadAll(true);
+      setSelected(null);
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to update tethering permission');
     } finally {
       setBusy(false);
     }
@@ -298,6 +349,12 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
                     {device.ip || 'No IP'} · {device.mac.toUpperCase()}
                   </Text>
                 </View>
+                {device.isTetherAllowed ? (
+                  <View style={s.tetherTag}>
+                    <Ionicons name="share-social-outline" size={11} color={colors.primaryText} />
+                    <Text style={s.tetherTagText}>Tether</Text>
+                  </View>
+                ) : null}
                 {pfRule ? <Text style={s.portTag}>:{pfRule.dstPort}</Text> : null}
                 <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
               </TouchableOpacity>
@@ -312,7 +369,7 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
         onClose={() => setSelected(null)}
         dismissDisabled={busy}
         title={selected?.name || selected?.ip || 'Device Details'}
-        heightRatio={0.62}
+        heightRatio={0.72}
         footer={
           selected ? (
             <View style={s.drawerFooter}>
@@ -340,6 +397,31 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
                   </Text>
                 </TouchableOpacity>
               ) : null}
+
+              <TouchableOpacity
+                disabled={busy}
+                onPress={() => handleToggleTether(selected)}
+                style={[
+                  selected.isTetherAllowed ? styles.buttonDanger : styles.button,
+                  s.drawerPrimaryBtn,
+                  busy && styles.buttonDisabled,
+                ]}
+              >
+                {busy ? (
+                  <ActivityIndicator color={colors.white} />
+                ) : (
+                  <>
+                    <Ionicons
+                      name={selected.isTetherAllowed ? 'ban-outline' : 'share-social-outline'}
+                      size={16}
+                      color={colors.white}
+                    />
+                    <Text style={styles.buttonText}>
+                      {selected.isTetherAllowed ? 'Block Tethering' : 'Allow Tethering (TTL Bypass)'}
+                    </Text>
+                  </>
+                )}
+              </TouchableOpacity>
 
               <TouchableOpacity
                 disabled={busy}
@@ -375,6 +457,7 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
             <DetailRow label="MAC Address" value={selected.mac.toUpperCase()} />
             <DetailRow label="Status" value={selected.isOnline ? 'Online' : 'Offline'} />
             <DetailRow label="Hotspot Bypass" value={selected.isBypassed ? 'Bypassed' : 'Standard'} />
+            <DetailRow label="Tethering" value={selected.isTetherAllowed ? 'Allowed' : 'Blocked'} />
           </View>
         ) : null}
       </BottomDrawer>
@@ -491,6 +574,20 @@ const makeStyles = (c: ColorPalette) =>
       ...fonts.medium,
     },
     portTag: {
+      fontSize: fontSizes['2xs'],
+      color: c.primaryText,
+      ...fonts.bold,
+    },
+    tetherTag: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: radii.sm,
+      backgroundColor: c.primaryBgSubtle,
+    },
+    tetherTagText: {
       fontSize: fontSizes['2xs'],
       color: c.primaryText,
       ...fonts.bold,

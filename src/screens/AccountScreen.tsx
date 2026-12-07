@@ -74,7 +74,9 @@ export default function AccountScreen({
     timezone: 'Africa/Khartoum',
   });
   const [loadingNotifs, setLoadingNotifs] = useState(true);
-  const [registeredDevices, setRegisteredDevices] = useState(0);
+  const [savingPrefs, setSavingPrefs] = useState<
+    Partial<Record<keyof NotificationPreferences, boolean>>
+  >({});
   const [pushWarning, setPushWarning] = useState<string | null>(null);
   const [sendingTest, setSendingTest] = useState(false);
 
@@ -87,7 +89,6 @@ export default function AccountScreen({
     fetchNotificationPrefsAPI()
       .then((res) => {
         if (res?.preferences) setNotifPrefs(res.preferences);
-        setRegisteredDevices(res?.registeredDevices || 0);
       })
       .catch(() => {})
       .finally(() => setLoadingNotifs(false));
@@ -96,13 +97,19 @@ export default function AccountScreen({
   const prefSeqRef = useRef(0);
 
   const handleTogglePref = async (patch: Partial<NotificationPreferences>) => {
+    const keys = Object.keys(patch) as (keyof NotificationPreferences)[];
     const seq = ++prefSeqRef.current;
     const prevSnapshot: Partial<NotificationPreferences> = {};
     setNotifPrefs((curr) => {
-      for (const k of Object.keys(patch) as (keyof NotificationPreferences)[]) {
+      for (const k of keys) {
         (prevSnapshot as any)[k] = curr[k];
       }
       return { ...curr, ...patch };
+    });
+    setSavingPrefs((curr) => {
+      const next = { ...curr };
+      for (const k of keys) next[k] = true;
+      return next;
     });
     try {
       const res = await updateNotificationPrefsAPI(patch);
@@ -112,6 +119,12 @@ export default function AccountScreen({
     } catch (e: any) {
       setNotifPrefs((curr) => ({ ...curr, ...prevSnapshot }));
       Alert.alert('Update Failed', e?.message || 'Could not save notification preference.');
+    } finally {
+      setSavingPrefs((curr) => {
+        const next = { ...curr };
+        for (const k of keys) delete next[k];
+        return next;
+      });
     }
   };
 
@@ -126,7 +139,6 @@ export default function AccountScreen({
         return;
       }
       const res = await sendTestNotificationAPI();
-      setRegisteredDevices(res.deviceCount || 1);
       if (res.ok) {
         Alert.alert('Test Sent', 'A test push notification has been sent to your device.');
       } else {
@@ -273,31 +285,8 @@ export default function AccountScreen({
       {/* Push Notifications */}
       <View style={styles.card}>
         <View style={s.notifHeaderRow}>
-          <View style={s.sectionHeadInline}>
-            <Ionicons name="notifications-outline" size={16} color={colors.primaryText} />
-            <Text style={s.sectionTitle}>Push Notifications</Text>
-          </View>
-          <View
-            style={[
-              s.statusPill,
-              registeredDevices > 0 ? s.statusPillActive : s.statusPillMuted,
-            ]}
-          >
-            <View
-              style={[
-                s.statusDot,
-                { backgroundColor: registeredDevices > 0 ? colors.successText : colors.textMuted },
-              ]}
-            />
-            <Text
-              style={[
-                s.statusPillText,
-                { color: registeredDevices > 0 ? colors.successText : colors.textMuted },
-              ]}
-            >
-              {registeredDevices > 0 ? `Active (${registeredDevices})` : 'Not Linked'}
-            </Text>
-          </View>
+          <Ionicons name="notifications-outline" size={16} color={colors.primaryText} />
+          <Text style={s.sectionTitle}>Push Notifications</Text>
         </View>
 
         {pushWarning ? (
@@ -311,100 +300,80 @@ export default function AccountScreen({
           <ActivityIndicator color={colors.primary} style={s.historySpinner} />
         ) : (
           <View style={s.notifList}>
-            <View style={s.notifRow}>
-              <View style={s.flex1}>
-                <Text style={s.notifLabel}>Router Offline Alerts</Text>
-                <Text style={s.notifSub}>Alert when a router stops responding</Text>
-              </View>
-              <Switch
-                value={notifPrefs.routerOffline}
-                onValueChange={(v) => handleTogglePref({ routerOffline: v })}
-                trackColor={{ false: colors.secondary, true: colors.primary }}
-                thumbColor={colors.white}
-              />
-            </View>
-
-            <View style={s.notifRow}>
-              <View style={s.flex1}>
-                <Text style={s.notifLabel}>Router Back Online</Text>
-                <Text style={s.notifSub}>Notify when an offline router reconnects</Text>
-              </View>
-              <Switch
-                value={notifPrefs.routerOnline}
-                onValueChange={(v) => handleTogglePref({ routerOnline: v })}
-                trackColor={{ false: colors.secondary, true: colors.primary }}
-                thumbColor={colors.white}
-              />
-            </View>
-
-            <View style={s.notifRow}>
-              <View style={s.flex1}>
-                <Text style={s.notifLabel}>Unexpected Reboots</Text>
-                <Text style={s.notifSub}>Alert when a router restarts suddenly</Text>
-              </View>
-              <Switch
-                value={notifPrefs.routerReboot}
-                onValueChange={(v) => handleTogglePref({ routerReboot: v })}
-                trackColor={{ false: colors.secondary, true: colors.primary }}
-                thumbColor={colors.white}
-              />
-            </View>
-
-            <View style={s.notifRow}>
-              <View style={s.flex1}>
-                <Text style={s.notifLabel}>High Temperature Warnings</Text>
-                <Text style={s.notifSub}>Alert when router temperature stays ≥ 70°C</Text>
-              </View>
-              <Switch
-                value={notifPrefs.highTemp}
-                onValueChange={(v) => handleTogglePref({ highTemp: v })}
-                trackColor={{ false: colors.secondary, true: colors.primary }}
-                thumbColor={colors.white}
-              />
-            </View>
-
-            <View style={s.notifRow}>
-              <View style={s.flex1}>
-                <Text style={s.notifLabel}>High Active Users</Text>
-                <Text style={s.notifSub}>Alert when active users reach ≥ 80</Text>
-              </View>
-              <Switch
-                value={notifPrefs.peakUsers}
-                onValueChange={(v) => handleTogglePref({ peakUsers: v })}
-                trackColor={{ false: colors.secondary, true: colors.primary }}
-                thumbColor={colors.white}
-              />
-            </View>
-
-            <View style={s.notifRow}>
-              <View style={s.flex1}>
-                <Text style={s.notifLabel}>Low Voucher Stock</Text>
-                <Text style={s.notifSub}>Alert twice daily when ≤ 100 unused vouchers left</Text>
-              </View>
-              <Switch
-                value={notifPrefs.lowStock}
-                onValueChange={(v) => handleTogglePref({ lowStock: v })}
-                trackColor={{ false: colors.secondary, true: colors.primary }}
-                thumbColor={colors.white}
-              />
-            </View>
-
-            <View style={s.notifRow}>
-              <View style={s.flex1}>
-                <Text style={s.notifLabel}>Daily Sales Summary</Text>
-                <Text style={s.notifSub}>Daily voucher sales & revenue recap</Text>
-              </View>
-              <Switch
-                value={notifPrefs.dailySales}
-                onValueChange={(v) => handleTogglePref({ dailySales: v })}
-                trackColor={{ false: colors.secondary, true: colors.primary }}
-                thumbColor={colors.white}
-              />
-            </View>
+            {(
+              [
+                {
+                  key: 'routerOffline',
+                  label: 'Router Offline Alerts',
+                  sub: 'Alert when a router stops responding',
+                },
+                {
+                  key: 'routerOnline',
+                  label: 'Router Back Online',
+                  sub: 'Notify when an offline router reconnects',
+                },
+                {
+                  key: 'routerReboot',
+                  label: 'Unexpected Reboots',
+                  sub: 'Alert when a router restarts suddenly',
+                },
+                {
+                  key: 'highTemp',
+                  label: 'High Temperature Warnings',
+                  sub: 'Alert when router temperature stays ≥ 70°C',
+                },
+                {
+                  key: 'peakUsers',
+                  label: 'High Active Users',
+                  sub: 'Alert when active users reach ≥ 80',
+                },
+                {
+                  key: 'lowStock',
+                  label: 'Low Voucher Stock',
+                  sub: 'Alert twice daily when ≤ 100 unused vouchers left',
+                },
+                {
+                  key: 'dailySales',
+                  label: 'Daily Sales Summary',
+                  sub: 'Daily voucher sales & revenue recap',
+                },
+              ] as const
+            ).map((item, idx, arr) => {
+              const isSaving = Boolean(savingPrefs[item.key]);
+              const isLast = idx === arr.length - 1;
+              return (
+                <View key={item.key}>
+                  <View style={s.notifRow}>
+                    <View style={s.flex1}>
+                      <Text style={s.notifLabel}>{item.label}</Text>
+                      <Text style={s.notifSub}>{item.sub}</Text>
+                    </View>
+                    <View style={s.switchWrap}>
+                      {isSaving ? (
+                        <ActivityIndicator size="small" color={colors.primary} />
+                      ) : null}
+                      <Switch
+                        value={Boolean(notifPrefs[item.key])}
+                        disabled={isSaving}
+                        onValueChange={(v) => handleTogglePref({ [item.key]: v })}
+                        trackColor={{ false: colors.secondary, true: colors.primary }}
+                        thumbColor={colors.white}
+                      />
+                    </View>
+                  </View>
+                  {!isLast ? <View style={s.notifDivider} /> : null}
+                </View>
+              );
+            })}
 
             {notifPrefs.dailySales ? (
               <View style={s.hourPickerWrap}>
-                <Text style={s.hourPickerLabel}>Summary Time</Text>
+                <View style={s.hourLabelRow}>
+                  <Text style={s.hourPickerLabel}>Summary Time</Text>
+                  {savingPrefs.dailySalesHour ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : null}
+                </View>
                 <View style={s.hourPillsRow}>
                   {[
                     { hour: 20, label: '8 PM' },
@@ -413,12 +382,18 @@ export default function AccountScreen({
                     { hour: 23, label: '11 PM' },
                   ].map((opt) => {
                     const active = notifPrefs.dailySalesHour === opt.hour;
+                    const savingHour = Boolean(savingPrefs.dailySalesHour);
                     return (
                       <TouchableOpacity
                         key={opt.hour}
+                        disabled={savingHour}
                         onPress={() => handleTogglePref({ dailySalesHour: opt.hour })}
                         activeOpacity={0.75}
-                        style={[s.hourPill, active && s.hourPillActive]}
+                        style={[
+                          s.hourPill,
+                          active && s.hourPillActive,
+                          savingHour && styles.buttonDisabled,
+                        ]}
                       >
                         <Text style={[s.hourPillText, active && s.hourPillTextActive]}>
                           {opt.label}
@@ -720,40 +695,10 @@ const makeStyles = (c: ColorPalette) =>
     notifHeaderRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: spacing.md,
       gap: spacing.sm,
-    },
-    sectionHeadInline: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.sm,
-    },
-    statusPill: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 5,
-      paddingHorizontal: 9,
-      height: 24,
-      borderRadius: radii.pill,
-      borderWidth: 1,
-    },
-    statusPillActive: {
-      backgroundColor: c.successBgSubtle,
-      borderColor: c.successBorderSubtle,
-    },
-    statusPillMuted: {
-      backgroundColor: c.secondary,
-      borderColor: c.glassBorder,
-    },
-    statusDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-    },
-    statusPillText: {
-      fontSize: fontSizes['2xs'],
-      ...fonts.bold,
+      paddingBottom: 10,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.glassBorder,
     },
     warnBox: {
       flexDirection: 'row',
@@ -764,7 +709,7 @@ const makeStyles = (c: ColorPalette) =>
       backgroundColor: c.secondary,
       borderWidth: 1,
       borderColor: c.glassBorder,
-      marginBottom: spacing.sm,
+      marginTop: spacing.sm,
     },
     warnText: {
       flex: 1,
@@ -772,20 +717,22 @@ const makeStyles = (c: ColorPalette) =>
       color: c.warningText,
       ...fonts.medium,
     },
-    notifList: {
-      gap: spacing.sm,
-    },
+    notifList: {},
     notifRow: {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: spacing.md,
-      paddingVertical: 6,
-      paddingHorizontal: 10,
-      borderRadius: radii.lg,
-      backgroundColor: c.secondary,
-      borderWidth: 1,
-      borderColor: c.glassBorder,
+      paddingVertical: 10,
+    },
+    notifDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: c.glassBorder,
+    },
+    switchWrap: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
     },
     notifLabel: {
       fontSize: fontSizes.sm,
@@ -803,12 +750,13 @@ const makeStyles = (c: ColorPalette) =>
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: spacing.sm,
-      paddingVertical: 8,
-      paddingHorizontal: 10,
-      borderRadius: radii.lg,
-      backgroundColor: c.secondary,
-      borderWidth: 1,
-      borderColor: c.glassBorder,
+      paddingTop: 4,
+      paddingBottom: 10,
+    },
+    hourLabelRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
     },
     hourPickerLabel: {
       fontSize: fontSizes.xs,
@@ -826,7 +774,7 @@ const makeStyles = (c: ColorPalette) =>
       borderRadius: radii.md,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: c.cardBg,
+      backgroundColor: c.secondary,
       borderWidth: 1,
       borderColor: c.glassBorder,
     },
@@ -848,7 +796,7 @@ const makeStyles = (c: ColorPalette) =>
       justifyContent: 'center',
       gap: 6,
       height: 40,
-      marginTop: 4,
+      marginTop: spacing.sm,
       borderRadius: radii.lg,
       backgroundColor: c.secondary,
       borderWidth: 1,

@@ -77,7 +77,7 @@ export default function VouchersScreen() {
     try {
       const cfg = await loadConfig();
       if (cfg) {
-        setWifiLabel(cfg.cardPrintLabel || cfg.hotspotWifiName || cfg.wifiName || cfg.name || '');
+        setWifiLabel(cfg.cardPrintLabel?.trim() || cfg.wifiName?.trim() || cfg.name?.trim() || '');
       }
       const [bRes, pRes] = await Promise.allSettled([
         fetchVoucherBatchesAPI(),
@@ -237,7 +237,13 @@ export default function VouchersScreen() {
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;');
 
-      const rawNetworkName = (wifiLabel || activeBatch.printLabel || 'Wi-Fi Hotspot').trim();
+      const latestCfg = await loadConfig();
+      const latestPrintLabel =
+        latestCfg?.cardPrintLabel?.trim() ||
+        latestCfg?.wifiName?.trim() ||
+        latestCfg?.name?.trim() ||
+        wifiLabel;
+      const rawNetworkName = (latestPrintLabel || activeBatch.printLabel || 'Wi-Fi Hotspot').trim();
       const rawProfileName = (activeBatch.profile || 'Profile').trim();
       const networkName = escapeHtml(rawNetworkName);
       const profileName = escapeHtml(rawProfileName);
@@ -291,7 +297,7 @@ export default function VouchersScreen() {
               html, body {
                 width: 210mm;
                 background: #ffffff;
-                font-family: "Cairo", "Noto Sans Arabic", "Roboto", -apple-system, BlinkMacSystemFont, sans-serif;
+                font-family: "Nunito", "Cairo", "Noto Sans Arabic", "Roboto", -apple-system, BlinkMacSystemFont, sans-serif;
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
                 -webkit-font-smoothing: antialiased;
@@ -687,7 +693,7 @@ export default function VouchersScreen() {
                 {/* Profile Group Header */}
                 <View style={s.profileGroupHeader}>
                   <View style={s.profileGroupTitleRow}>
-                    <Ionicons name="folder-open-outline" size={16} color={colors.primaryText} />
+                    <Ionicons name="folder-open-outline" size={14} color={colors.primaryText} />
                     <Text style={s.batchProfile} numberOfLines={1}>
                       {group.profile}
                     </Text>
@@ -695,96 +701,127 @@ export default function VouchersScreen() {
 
                   <View style={s.metaPillsRow}>
                     {validityBadge && validityBadge !== '∞' ? (
-                      <View style={s.metaPill}>
-                        <Text style={[s.metaPillText, s.textPrimary]}>{validityBadge}</Text>
+                      <View style={[s.metaPill, s.metaPillTime]}>
+                        <Ionicons name="time-outline" size={10} color={colors.primary} />
+                        <Text style={[s.metaPillText, s.metaPillTimeText]}>{validityBadge}</Text>
                       </View>
                     ) : null}
                     {dataBadge && dataBadge !== '∞' ? (
-                      <View style={s.metaPill}>
-                        <Text style={[s.metaPillText, s.textPrimary]}>{dataBadge}</Text>
+                      <View style={[s.metaPill, s.metaPillData]}>
+                        <Text style={[s.metaPillText, s.metaPillDataText]}>{dataBadge}</Text>
                       </View>
                     ) : null}
                     {formattedPrice ? (
-                      <View style={s.metaPill}>
-                        <Text style={[s.metaPillText, s.textSuccess]}>{formattedPrice}</Text>
+                      <View style={[s.metaPill, s.metaPillPrice]}>
+                        <Text style={[s.metaPillText, s.metaPillPriceText]}>{formattedPrice}</Text>
                       </View>
                     ) : null}
+                    <View style={[s.metaPill, s.metaPillCount]}>
+                      <Text style={[s.metaPillText, s.textMuted]}>
+                        {group.items.length} {group.items.length === 1 ? 'batch' : 'batches'}
+                      </Text>
+                    </View>
                   </View>
                 </View>
 
-                {/* Batches inside this profile */}
-                <View>
+                {/* Batches inside this profile (matches mikman-direct-app 4-badge full-row cards) */}
+                <View style={s.batchCardsList}>
                   {group.items.map((batch, idx) => {
-                    const rawTotal = batch.originalCount || 0;
-                    const total = Math.max(1, rawTotal);
-                    const unusedPct = Math.round(((batch.unusedCount || 0) / total) * 100);
+                    const batchLabel = (batch.cleanComment || batch.comment || '').trim();
+                    const ageStr = batch.createdAt ? formatRelativeAge(batch.createdAt) : '';
+                    const totalCount = batch.originalCount || 0;
+                    const unusedCount = batch.unusedCount || 0;
+                    const activeCount = batch.activeCount || 0;
+                    const expiredCount = batch.expiredCount || 0;
+                    const unusedPct = Math.round((unusedCount / Math.max(1, totalCount)) * 100);
                     const ringColor =
                       unusedPct > 30 ? colors.success : unusedPct > 10 ? colors.warning : colors.danger;
-                    const batchLabel = (batch.cleanComment || batch.comment || '').trim();
 
                     return (
                       <View key={batch.batchId || `${batch.profile}_${batch.comment}_${idx}`}>
                         <TouchableOpacity
-                          activeOpacity={0.7}
+                          activeOpacity={0.72}
                           onPress={() => openBatchDetail(batch)}
-                          style={s.batchCard}
+                          style={s.batchCardItem}
                         >
-                          <View style={s.batchRow}>
-                            <CircularRing
-                              size={42}
-                              strokeWidth={3.5}
-                              percent={unusedPct}
-                              color={ringColor}
-                              trackColor={colors.secondary}
-                              centerText={String(rawTotal)}
-                              centerFontSize={fontSizes['3xs']}
-                              textColor={colors.foreground}
-                            />
+                          <CircularRing
+                            size={38}
+                            strokeWidth={3.5}
+                            percent={unusedPct}
+                            color={ringColor}
+                            trackColor={colors.secondary}
+                            centerText={`${unusedPct}%`}
+                            centerFontSize={9.5}
+                            textColor={colors.foreground}
+                          />
 
-                            <View style={s.batchMiddleCol}>
-                              {/* Comment row (only when batch has a comment) */}
-                              {batchLabel ? (
-                                <View style={s.batchCommentRow}>
-                                  <Text style={s.batchComment} numberOfLines={1}>
-                                    {batchLabel}
-                                  </Text>
-                                  {batch.createdAt ? (
-                                    <Text style={s.batchAgeText}>
-                                      {formatRelativeAge(batch.createdAt)}
-                                    </Text>
-                                  ) : null}
-                                </View>
-                              ) : null}
+                          <View style={s.batchCardContent}>
+                            {/* Full-row 4 uniform status badges (matches mikman-cardinfo exact palette) */}
+                            <View style={s.batchBadgesRow}>
+                              <View style={[s.batchBadge, s.batchBadgeNeutral]}>
+                                <Text
+                                  style={[s.batchBadgeText, s.batchBadgeNeutralText]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.65}
+                                >
+                                  {totalCount} Total
+                                </Text>
+                              </View>
 
-                              {/* Dot-Coded Stat Counts centered beside the ring */}
-                              <View style={[s.batchFooter, s.batchFooterCentered]}>
-                                <View style={s.batchStatChip}>
-                                  <View style={[s.batchStatDot, s.dotSuccess]} />
-                                  <Text style={s.batchStatLabel}>Unused</Text>
-                                  <Text style={[s.batchStatVal, s.textSuccess]}>{batch.unusedCount}</Text>
-                                </View>
+                              <View style={[s.batchBadge, s.batchBadgeSuccess]}>
+                                <Text
+                                  style={[s.batchBadgeText, s.batchBadgeSuccessText]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.65}
+                                >
+                                  {unusedCount} Unused
+                                </Text>
+                              </View>
 
-                                <View style={s.batchStatChip}>
-                                  <View style={[s.batchStatDot, s.dotPrimary]} />
-                                  <Text style={s.batchStatLabel}>Active</Text>
-                                  <Text style={[s.batchStatVal, s.textPrimary]}>{batch.activeCount}</Text>
-                                </View>
+                              <View style={[s.batchBadge, s.batchBadgeDanger]}>
+                                <Text
+                                  style={[s.batchBadgeText, s.batchBadgeDangerText]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.65}
+                                >
+                                  {expiredCount} Expired
+                                </Text>
+                              </View>
 
-                                <View style={s.batchStatChip}>
-                                  <View style={[s.batchStatDot, s.dotDanger]} />
-                                  <Text style={s.batchStatLabel}>Exp</Text>
-                                  <Text style={[s.batchStatVal, s.textMuted]}>{batch.expiredCount}</Text>
-                                </View>
+                              <View style={[s.batchBadge, s.batchBadgePrimary]}>
+                                <Text
+                                  style={[s.batchBadgeText, s.batchBadgePrimaryText]}
+                                  numberOfLines={1}
+                                  adjustsFontSizeToFit
+                                  minimumFontScale={0.65}
+                                >
+                                  {activeCount} Active
+                                </Text>
                               </View>
                             </View>
 
-                            {!batchLabel && batch.createdAt ? (
-                              <Text style={s.batchAgeText}>
-                                {formatRelativeAge(batch.createdAt)}
+                            <View style={s.batchContentDivider} />
+
+                            {/* Bottom Metadata Row: Relative age + optional comment */}
+                            <View style={s.batchCardBottom}>
+                              <Text style={s.batchCardAge} numberOfLines={1}>
+                                {ageStr || 'No date'}
                               </Text>
-                            ) : null}
-                            <Ionicons name="chevron-forward" size={15} color={colors.textDim} />
+                              {batchLabel ? (
+                                <>
+                                  <Text style={s.batchCardDot}>•</Text>
+                                  <Text style={s.batchCardComment} numberOfLines={1}>
+                                    {batchLabel}
+                                  </Text>
+                                </>
+                              ) : null}
+                            </View>
                           </View>
+
+                          <Ionicons name="chevron-forward" size={15} color={colors.textDim} />
                         </TouchableOpacity>
                         {idx < group.items.length - 1 ? <View style={s.batchDivider} /> : null}
                       </View>
@@ -1216,8 +1253,9 @@ export default function VouchersScreen() {
   );
 }
 
-const makeStyles = (c: ColorPalette) =>
-  StyleSheet.create({
+const makeStyles = (c: ColorPalette) => {
+  const isDark = c.background === '#121214';
+  return StyleSheet.create({
     scroll: { flex: 1, backgroundColor: c.background },
     container: { padding: spacing.md, paddingBottom: 28 },
     textForeground: { color: c.foreground },
@@ -1303,63 +1341,157 @@ const makeStyles = (c: ColorPalette) =>
     profileGroupTitleRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 7,
+      gap: 5,
       flex: 1,
       minWidth: 0,
     },
     metaPillsRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
+      justifyContent: 'flex-end',
+      gap: 4,
+      flexShrink: 0,
       flexWrap: 'wrap',
     },
     metaPill: {
-      paddingHorizontal: 7,
-      paddingVertical: spacing.xxs,
-      borderRadius: radii.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      paddingHorizontal: 5,
+      paddingVertical: 2,
+      borderRadius: 4,
       borderWidth: 1,
       borderColor: c.glassBorder,
       backgroundColor: c.secondary,
     },
+    metaPillTime: {
+      backgroundColor: isDark ? 'rgba(59, 130, 246, 0.12)' : c.primaryBgSubtle,
+      borderColor: isDark ? 'rgba(59, 130, 246, 0.25)' : c.primaryBorderSubtle,
+    },
+    metaPillTimeText: {
+      color: isDark ? '#3b82f6' : c.primaryText,
+    },
+    metaPillData: {
+      backgroundColor: isDark ? 'rgba(16, 185, 129, 0.12)' : c.successBgSubtle,
+      borderColor: isDark ? 'rgba(16, 185, 129, 0.25)' : c.successBorderSubtle,
+    },
+    metaPillDataText: {
+      color: isDark ? '#22c55e' : c.successText,
+    },
+    metaPillPrice: {
+      backgroundColor: isDark ? 'rgba(34, 197, 94, 0.12)' : c.successBgSubtle,
+      borderColor: isDark ? 'rgba(34, 197, 94, 0.25)' : c.successBorderSubtle,
+    },
+    metaPillPriceText: {
+      color: isDark ? '#22c55e' : c.successText,
+    },
+    metaPillCount: {
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.04)' : c.secondary,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : c.glassBorder,
+      paddingHorizontal: 7,
+    },
     metaPillText: {
-      fontSize: fontSizes['3xs'],
+      fontSize: 8.5,
       ...fonts.bold,
     },
-    batchCard: {
+    batchCardsList: {},
+    batchCardItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
       paddingVertical: 10,
-      paddingHorizontal: spacing.xxs,
-    },
-    batchRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    batchMiddleCol: {
-      flex: 1,
-      minWidth: 0,
-      gap: 6,
-      justifyContent: 'center',
-    },
-    batchCommentRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 6,
+      paddingHorizontal: 2,
     },
     batchDivider: {
-      height: 1,
-      marginHorizontal: spacing.xxs,
-      backgroundColor: c.glassBorderStrong,
-      opacity: 0.7,
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: c.glassBorder,
     },
-    batchComment: {
-      fontSize: fontSizes.sm,
-      color: c.foreground,
+    batchCardContent: {
       flex: 1,
+      minWidth: 0,
+      gap: 5,
+    },
+    batchContentDivider: {
+      height: StyleSheet.hairlineWidth,
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.07)' : c.glassBorder,
+    },
+    batchBadgesRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      width: '100%',
+      gap: 4,
+    },
+    batchBadge: {
+      minWidth: 0,
+      paddingVertical: 3,
+      paddingHorizontal: 2,
+      borderRadius: 4,
+      borderWidth: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    batchBadgeNeutral: {
+      flex: 0.95,
+      backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : c.cardBg,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : c.glassBorder,
+    },
+    batchBadgeNeutralText: {
+      color: c.foreground,
+    },
+    batchBadgeSuccess: {
+      flex: 1.15,
+      backgroundColor: isDark ? 'rgba(34, 197, 94, 0.12)' : c.successBgSubtle,
+      borderColor: isDark ? 'rgba(34, 197, 94, 0.22)' : c.successBorderSubtle,
+    },
+    batchBadgeSuccessText: {
+      color: isDark ? '#22c55e' : c.successText,
+    },
+    batchBadgeDanger: {
+      flex: 1.05,
+      backgroundColor: isDark ? 'rgba(239, 68, 68, 0.08)' : c.dangerBgSubtle,
+      borderColor: isDark ? 'rgba(239, 68, 68, 0.18)' : c.dangerBorderSubtle,
+    },
+    batchBadgeDangerText: {
+      color: isDark ? '#f87171' : c.dangerText,
+    },
+    batchBadgePrimary: {
+      flex: 0.9,
+      backgroundColor: isDark ? 'rgba(59, 130, 246, 0.12)' : c.primaryBgSubtle,
+      borderColor: isDark ? 'rgba(59, 130, 246, 0.22)' : c.primaryBorderSubtle,
+    },
+    batchBadgePrimaryText: {
+      color: isDark ? '#3b82f6' : c.primaryText,
+    },
+    batchBadgeText: {
+      fontSize: fontSizes.micro,
+      fontVariant: ['tabular-nums'],
+      textAlign: 'center',
       ...fonts.bold,
     },
+    batchCardBottom: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    batchCardAge: {
+      fontSize: 9,
+      color: c.textDim,
+      ...fonts.regular,
+    },
+    batchCardDot: {
+      fontSize: 9,
+      color: c.textDim,
+      ...fonts.regular,
+    },
+    batchCardComment: {
+      flex: 1,
+      fontSize: 9,
+      color: c.textDim,
+      ...fonts.medium,
+    },
     batchProfile: {
-      fontSize: fontSizes.md,
+      flexShrink: 1,
+      fontSize: fontSizes.sm,
       color: c.foreground,
       ...fonts.extrabold,
     },
@@ -1368,14 +1500,6 @@ const makeStyles = (c: ColorPalette) =>
       alignItems: 'center',
       justifyContent: 'space-between',
       gap: 6,
-    },
-    batchFooterCentered: {
-      justifyContent: 'space-evenly',
-    },
-    batchAgeText: {
-      fontSize: 9.5,
-      color: c.textMuted,
-      ...fonts.regular,
     },
     batchStatChip: {
       flexDirection: 'row',
@@ -1594,3 +1718,4 @@ const makeStyles = (c: ColorPalette) =>
     },
     copyIcon: { marginLeft: 6 },
   });
+};

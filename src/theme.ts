@@ -71,13 +71,22 @@ export const fontSizes = {
 export type FontSizes = typeof fontSizes;
 
 // ─── Typography Presets (Single Source of Truth for Font Family + Android Padding) ───
+// English uses Nunito (matching mikman-app); Arabic text automatically switches to Cairo in index.ts.
 export const fonts = {
-  regular: { fontFamily: 'PlusJakartaSans-Regular', includeFontPadding: false },
-  medium: { fontFamily: 'PlusJakartaSans-Medium', includeFontPadding: false },
-  semibold: { fontFamily: 'PlusJakartaSans-SemiBold', includeFontPadding: false },
-  bold: { fontFamily: 'PlusJakartaSans-Bold', includeFontPadding: false },
-  extrabold: { fontFamily: 'PlusJakartaSans-ExtraBold', includeFontPadding: false },
+  regular: { fontFamily: 'Nunito-Regular', includeFontPadding: false },
+  medium: { fontFamily: 'Nunito-Medium', includeFontPadding: false },
+  semibold: { fontFamily: 'Nunito-SemiBold', includeFontPadding: false },
+  bold: { fontFamily: 'Nunito-Bold', includeFontPadding: false },
+  extrabold: { fontFamily: 'Nunito-ExtraBold', includeFontPadding: false },
   mono: { fontFamily: 'monospace', includeFontPadding: false },
+} as const;
+
+export const arabicFonts = {
+  regular: { fontFamily: 'Cairo-Regular', includeFontPadding: false },
+  medium: { fontFamily: 'Cairo-Medium', includeFontPadding: false },
+  semibold: { fontFamily: 'Cairo-SemiBold', includeFontPadding: false },
+  bold: { fontFamily: 'Cairo-Bold', includeFontPadding: false },
+  extrabold: { fontFamily: 'Cairo-ExtraBold', includeFontPadding: false },
 } as const;
 
 export const spacing = {

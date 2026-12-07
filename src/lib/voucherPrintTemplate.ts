@@ -96,7 +96,7 @@ export function buildVoucherPrintHtml({
               html, body {
                 width: 210mm;
                 background: #ffffff;
-                font-family: "Cairo", "Noto Sans Arabic", "Roboto", -apple-system, BlinkMacSystemFont, sans-serif;
+                font-family: "Nunito", "Cairo", "Noto Sans Arabic", "Roboto", -apple-system, BlinkMacSystemFont, sans-serif;
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
                 -webkit-font-smoothing: antialiased;
