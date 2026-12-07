@@ -324,6 +324,7 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
         <View style={s.list}>
           {filtered.map((device) => {
             const pfRule = device.ip ? portForwardMap.get(device.ip) : null;
+            const hasBadges = device.isOnline || device.isBypassed || device.isTetherAllowed || Boolean(pfRule);
             return (
               <TouchableOpacity
                 key={device.mac}
@@ -331,32 +332,51 @@ export default function DevicesScreen({ onBack }: { onBack?: () => void }) {
                 onPress={() => setSelected(device)}
                 style={s.deviceCard}
               >
-                <View style={[s.deviceIcon, device.isBypassed && s.deviceIconBypassed]}>
-                  <Ionicons
-                    name={device.isBypassed ? 'shield-checkmark' : 'hardware-chip-outline'}
-                    size={16}
-                    color={device.isBypassed ? colors.successText : colors.textMuted}
-                  />
-                </View>
-                <View style={s.deviceInfo}>
-                  <View style={s.deviceNameRow}>
-                    <View style={[s.onlineDot, device.isOnline && s.onlineDotActive]} />
+                <View style={s.deviceTopRow}>
+                  <View style={[s.deviceIcon, device.isBypassed && s.deviceIconBypassed]}>
+                    <Ionicons
+                      name={device.isBypassed ? 'shield-checkmark' : 'hardware-chip-outline'}
+                      size={15}
+                      color={device.isBypassed ? colors.successText : colors.textMuted}
+                    />
+                  </View>
+                  <View style={s.deviceInfo}>
                     <Text style={s.deviceName} numberOfLines={1}>
                       {device.name || device.ip || device.mac}
                     </Text>
+                    <Text style={s.deviceMeta} numberOfLines={1}>
+                      {device.ip || 'No IP'} · {device.mac.toUpperCase()}
+                    </Text>
                   </View>
-                  <Text style={s.deviceMeta} numberOfLines={1}>
-                    {device.ip || 'No IP'} · {device.mac.toUpperCase()}
-                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
                 </View>
-                {device.isTetherAllowed ? (
-                  <View style={s.tetherTag}>
-                    <Ionicons name="share-social-outline" size={11} color={colors.primaryText} />
-                    <Text style={s.tetherTagText}>Tether</Text>
+
+                {hasBadges ? (
+                  <View style={s.deviceBadgeRow}>
+                    {device.isOnline ? (
+                      <View style={[s.statusPill, s.statusPillOnline]}>
+                        <Text style={[s.statusPillText, s.statusPillTextOnline]}>Online</Text>
+                      </View>
+                    ) : null}
+                    {device.isBypassed ? (
+                      <View style={[s.statusPill, s.statusPillBypassed]}>
+                        <Text style={[s.statusPillText, s.statusPillTextBypassed]}>Bypassed</Text>
+                      </View>
+                    ) : null}
+                    {device.isTetherAllowed ? (
+                      <View style={[s.statusPill, s.statusPillTether]}>
+                        <Ionicons name="share-social-outline" size={10} color="#a78bfa" />
+                        <Text style={[s.statusPillText, s.statusPillTextTether]}>Tether Allowed</Text>
+                      </View>
+                    ) : null}
+                    {pfRule ? (
+                      <View style={[s.statusPill, s.statusPillPort]}>
+                        <Ionicons name="globe-outline" size={10} color={colors.primaryText} />
+                        <Text style={[s.statusPillText, s.statusPillTextOnline]}>:{pfRule.dstPort}</Text>
+                      </View>
+                    ) : null}
                   </View>
                 ) : null}
-                {pfRule ? <Text style={s.portTag}>:{pfRule.dstPort}</Text> : null}
-                <Ionicons name="chevron-forward" size={16} color={colors.textDim} />
               </TouchableOpacity>
             );
           })}
@@ -530,41 +550,35 @@ const makeStyles = (c: ColorPalette) =>
     },
     list: { gap: spacing.sm },
     deviceCard: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      padding: spacing.md,
-      borderRadius: radii.xl,
+      gap: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      borderRadius: radii.lg,
       borderWidth: 1,
       borderColor: c.glassBorder,
       backgroundColor: c.cardBg,
     },
+    deviceTopRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
     deviceIcon: {
-      width: 34,
-      height: 34,
-      borderRadius: 9,
+      width: 30,
+      height: 30,
+      borderRadius: 8,
       backgroundColor: c.secondary,
       alignItems: 'center',
       justifyContent: 'center',
+      flexShrink: 0,
     },
     deviceIconBypassed: {
       backgroundColor: c.successBgSubtle,
     },
     deviceInfo: { flex: 1, minWidth: 0 },
-    deviceNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    onlineDot: {
-      width: 7,
-      height: 7,
-      borderRadius: radii.xs,
-      backgroundColor: c.textDim,
-    },
-    onlineDotActive: {
-      backgroundColor: c.success,
-    },
     deviceName: {
       fontSize: fontSizes.sm,
       color: c.foreground,
-      flex: 1,
       ...fonts.bold,
     },
     deviceMeta: {
@@ -573,25 +587,47 @@ const makeStyles = (c: ColorPalette) =>
       marginTop: spacing.xxs,
       ...fonts.medium,
     },
-    portTag: {
-      fontSize: fontSizes['2xs'],
-      color: c.primaryText,
-      ...fonts.bold,
+    deviceBadgeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 5,
+      paddingTop: 7,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.glassBorder,
     },
-    tetherTag: {
+    statusPill: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 3,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      borderRadius: radii.sm,
-      backgroundColor: c.primaryBgSubtle,
+      paddingHorizontal: 7,
+      paddingVertical: 2.5,
+      borderRadius: 5,
+      borderWidth: 1,
     },
-    tetherTagText: {
-      fontSize: fontSizes['2xs'],
-      color: c.primaryText,
+    statusPillOnline: {
+      backgroundColor: c.primaryBgSubtle,
+      borderColor: c.primaryBorderSubtle,
+    },
+    statusPillBypassed: {
+      backgroundColor: c.successBgSubtle,
+      borderColor: c.successBorderSubtle,
+    },
+    statusPillTether: {
+      backgroundColor: 'rgba(139, 92, 246, 0.14)',
+      borderColor: 'rgba(139, 92, 246, 0.3)',
+    },
+    statusPillPort: {
+      backgroundColor: c.secondary,
+      borderColor: c.glassBorder,
+    },
+    statusPillText: {
+      fontSize: 10,
       ...fonts.bold,
     },
+    statusPillTextOnline: { color: c.primaryText },
+    statusPillTextBypassed: { color: c.successText },
+    statusPillTextTether: { color: '#a78bfa' },
     drawerFooter: { gap: spacing.sm },
     drawerPrimaryBtn: { minHeight: 44 },
     detailBox: {
